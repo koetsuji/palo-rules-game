@@ -6,6 +6,7 @@ import { SCHEMAS } from './schema.jsx';
 import { addressRanges } from '../engine/resolve.js';
 import { inRanges, isIp } from '../engine/ip.js';
 import { go, set, useStore } from '../store.js';
+import { tr } from '../i18n.js';
 
 const RULES = ['security', 'nat', 'pbf', 'decryption'];
 const OBJECTS = ['addresses', 'addressGroups', 'edls', 'apps', 'appGroups', 'appFilters', 'services', 'serviceGroups', 'urlCats', 'tags', 'schedules', 'avProfiles', 'spyProfiles', 'vulnProfiles', 'urlProfiles', 'fileProfiles', 'profileGroups', 'zones', 'interfaces', 'vrs', 'mgmtProfiles', 'userGroups'];
@@ -25,14 +26,14 @@ function search(cfg, lab, q) {
     let note = '';
     if (!hit && ip) {
       const side = ['src', 'dst'].find((k) => o[k].some((n) => n !== 'any' && inRanges(s, addressRanges(cfg, vsys, n))));
-      if (side) [hit, note] = ['content', `${side === 'src' ? 'source' : 'destination'} covers ${s}`];
+      if (side) [hit, note] = ['content', tr`${side === 'src' ? tr`source` : tr`destination`} covers ${s}`];
     }
     if (hit) out.push({ page, vsys, name: o.name, rank: hit === 'name' ? 0 : 2, note });
   })));
   OBJECTS.forEach((page) => cfg[page].forEach((o) => {
     let hit = where(o);
     let note = o.value || (o.ip ? `${o.ip}${o.zone ? `, ${o.zone}` : ''}` : '');
-    if (!hit && ip && page === 'addresses' && inRanges(s, addressRanges(cfg, 'shared', o.name))) [hit, note] = ['content', `${o.value} contains it`];
+    if (!hit && ip && page === 'addresses' && inRanges(s, addressRanges(cfg, 'shared', o.name))) [hit, note] = ['content', tr`${o.value} contains it`];
     if (hit) out.push({ page, vsys: o.vsys || (o.loc !== 'shared' && o.loc) || '', name: o.name, rank: hit === 'name' ? 0 : 1, note });
   }));
   lab.hosts.forEach((o) => where(o) && out.push({ page: 'hosts', vsys: '', name: o.name, rank: o.name.toLowerCase().includes(s) || o.ip === s ? 0 : 1, note: `${o.ip}${o.user ? `, ${o.user}` : ''}` }));
@@ -58,13 +59,13 @@ export function Find() {
   return (
     <Dialog title="Global Find" fixed="fixed" onClose={() => set({ find: false })}>
       <div class="gf">
-        <div class="find"><Search size={15} /><input ref={field} type="search" aria-label="Search the whole configuration" placeholder="pc-dev01, 10.10.20.51, 8443, marie" value={q} onInput={(e) => { setQ(e.currentTarget.value); setAt(0); }} onKeyDown={key} spellcheck={false} /></div>
+        <div class="find"><Search size={15} /><input ref={field} type="search" aria-label={tr`Search the whole configuration`} placeholder="pc-dev01, 10.10.20.51, 8443, marie" value={q} onInput={(e) => { setQ(e.currentTarget.value); setAt(0); }} onKeyDown={key} spellcheck={false} /></div>
         <ul ref={box}>
           {list.map((r, i) => (
             <li key={`${r.page}${r.vsys}${r.name}`}><button type="button" class={cx(i === at && 'on')} onClick={() => go(r)}><b>{r.name}</b><span class="muted">{r.note}</span><span class="muted">{SCHEMAS[r.page].title}{r.vsys && `, ${r.vsys}`}</span></button></li>
           ))}
         </ul>
-        {!list.length && <p class="empty">{q.trim().length < 2 ? 'Rules, objects, interfaces, routes, hosts. Type an address to see every network and rule that covers it.' : `Nothing matches "${q}".`}</p>}
+        {!list.length && <p class="empty">{q.trim().length < 2 ? tr`Rules, objects, interfaces, routes, hosts. Type an address to see every network and rule that covers it.` : tr`Nothing matches "${q}".`}</p>}
       </div>
     </Dialog>
   );

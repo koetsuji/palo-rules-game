@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { X, Check, Ban, Moon, Sun } from 'lucide-react';
+import { LANG, LANGS, switchLang, tr } from '../i18n.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -30,6 +31,11 @@ export const themeFor = (key, fallback) => {
     return fallback;
   }
 };
+// Shows the language you would switch to, written in that language.
+export function LangButton() {
+  const to = LANG === 'fr' ? 'en' : 'fr';
+  return <Button kind="ghost" class="lang" lang={to} aria-label={to === 'fr' ? 'Passer en français' : 'Switch to English'} title={LANGS[to]} onClick={() => switchLang(to)}>{to.toUpperCase()}</Button>;
+}
 export function ThemeButton({ store = 'palo.theme' }) {
   const [t, set] = useState(document.documentElement.dataset.theme);
   const flip = () => {
@@ -40,7 +46,7 @@ export function ThemeButton({ store = 'palo.theme' }) {
     } catch { /* private mode */ }
     set(n);
   };
-  return <Button kind="ghost" icon={t === 'dark' ? Sun : Moon} onClick={flip} aria-label={t === 'dark' ? 'Use the light theme' : 'Use the dark theme'} title="Theme" />;
+  return <Button kind="ghost" icon={t === 'dark' ? Sun : Moon} onClick={flip} aria-label={t === 'dark' ? tr`Use the light theme` : tr`Use the dark theme`} title="Theme" />;
 }
 
 export const Zone = ({ name, color = 'gray' }) => <span class={`zone c-${color}`}>{name}</span>;
@@ -72,7 +78,7 @@ export function Dialog({ title, onClose, children, footer, small, fixed, tabs })
     <dialog ref={ref} class={cx('dlg', small && 'small', fixed)} aria-label={title}>
       <header>
         <h2>{title}</h2>
-        <Button kind="ghost" icon={X} onClick={onClose} aria-label="Close" />
+        <Button kind="ghost" icon={X} onClick={onClose} aria-label={tr`Close`} />
       </header>
       {tabs}
       <div class="body">{children}</div>
@@ -168,7 +174,7 @@ export function Members({ label, value, onChange, options, any = false, strict =
           <span>{o.label || o.value}</span><span class="k">{o.note}</span>
         </button>
       ))}
-      {!list.length && <div class="muted" style="padding:6px 8px">Nothing matches.</div>}
+      {!list.length && <div class="muted" style="padding:6px 8px">{tr`Nothing matches.`}</div>}
       {onCreate && <button type="button" class="new" onClick={() => { setOpen(false); onCreate(q.trim(), add); }}>Create a new object</button>}
     </div>
   );

@@ -1,5 +1,6 @@
 // Traffic log filter: ( addr.src in 10.0.0.0/8 ) and ( app eq ssh )
 import { literalRanges, inRanges, isIp } from './ip.js';
+import { tr } from '../i18n.js';
 
 const FIELDS = {
   'addr.src': (r) => [r.src], 'addr.dst': (r) => [r.dst], addr: (r) => [r.src, r.dst], 'natsrc': (r) => [r.natSrc],
@@ -31,7 +32,7 @@ export function parseFilter(text) {
   const fail = (m) => {
     throw new Error(m);
   };
-  const word = () => (t[i++] || fail('The filter stops too early')).replace(/^['"]|['"]$/g, '');
+  const word = () => (t[i++] || fail(tr`The filter stops too early`)).replace(/^['"]|['"]$/g, '');
   const factor = () => {
     if ((t[i] || '').toLowerCase() === 'not') {
       i++;
@@ -41,13 +42,13 @@ export function parseFilter(text) {
     if (t[i] === '(') {
       i++;
       const f = expr();
-      if (t[i++] !== ')') fail('A closing bracket is missing');
+      if (t[i++] !== ')') fail(tr`A closing bracket is missing`);
       return f;
     }
     const field = word().toLowerCase();
-    if (!FIELDS[field]) fail(`Unknown field "${field}"`);
+    if (!FIELDS[field]) fail(tr`Unknown field "${field}"`);
     const op = word().toLowerCase();
-    if (!['eq', 'neq', 'in', 'notin', 'contains'].includes(op)) fail(`Unknown operator "${op}"`);
+    if (!['eq', 'neq', 'in', 'notin', 'contains'].includes(op)) fail(tr`Unknown operator "${op}"`);
     const want = word();
     return (r) => cmp(op, FIELDS[field](r), want);
   };
@@ -65,7 +66,7 @@ export function parseFilter(text) {
   const expr = chain(term, 'or', (a, b) => (r) => a(r) || b(r));
   try {
     const f = expr();
-    if (i < t.length) fail(`Unexpected "${t[i]}"`);
+    if (i < t.length) fail(tr`Unexpected "${t[i]}"`);
     return { test: f };
   } catch (e) {
     return { error: e.message, test: () => true };

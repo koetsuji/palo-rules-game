@@ -3,10 +3,12 @@
 // message the real tool would print.
 import { isIp, toInt } from './ip.js';
 import { simulate, resolveTarget, segmentLabel } from './simulate.js';
+import { capture } from './cli.js';
+import { tr } from '../i18n.js';
 
 export const COMMANDS = {
   ssh: 'ssh wiki01, ssh -p 2222 sftp.partner.example', ping: 'ping 10.10.10.1', curl: 'curl https://www.northpier.example', nc: 'nc -vz db01 5432', traceroute: 'traceroute uat01', nslookup: 'nslookup www.northpier.example',
-  smbclient: 'smbclient //file01/share', psql: 'psql -h db01', sftp: 'sftp -P 2222 sftp.partner.example', lpr: 'lpr -H prn-floor1 report.pdf', 'ip addr': 'my address', 'ip route': 'my gateway, and "ip route replace default via ..." to change it', ss: 'ss -tln, what listens here', whoami: 'who is logged in', clear: 'empty the screen', exit: 'leave this machine',
+  smbclient: 'smbclient //file01/share', psql: 'psql -h db01', sftp: 'sftp -P 2222 sftp.partner.example', lpr: 'lpr -H prn-floor1 report.pdf', 'ip addr': 'my address', 'ip route': 'my gateway, and "ip route replace default via ..." to change it', ss: 'ss -tln, what listens here', tcpdump: 'tcpdump -n host 10.10.10.10, what this network card saw lately', whoami: 'who is logged in', clear: 'empty the screen', exit: 'leave this machine',
 };
 
 const line = (text, o = {}) => ({ text, ...o });
@@ -44,7 +46,7 @@ export function webFlow(lab, from, u, payload) {
   return { from, to: u.host, app, proto: 'tcp', port: u.port, ...(payload ? { payload } : {}) };
 }
 
-export function exec(input, { cfg, lab, host, now }) {
+export function exec(input, { cfg, lab, host, now, recent = [] }) {
   const a = args(input);
   const cmd = (a[0] || '').toLowerCase();
   const out = [];
@@ -68,7 +70,7 @@ export function exec(input, { cfg, lab, host, now }) {
     case '': return done();
     case 'help': case '?':
       Object.entries(COMMANDS).forEach(([k, v]) => say(`${k.padEnd(12)}${v}`));
-      say('Names resolve everywhere in this lab: machine names inside, www.northpier.example for the public website.', { k: 'dim' });
+      say(tr`Names resolve everywhere in this lab: machine names inside, www.northpier.example for the public website.`, { k: 'dim' });
       return done();
     case 'clear': case 'cls': return done({ clear: true });
     case 'exit': case 'logout': return done({ exit: true });
@@ -101,7 +103,7 @@ export function exec(input, { cfg, lab, host, now }) {
       const s = symptom(r);
       if (s === 'ok') {
         if (cmd !== 'ssh') { say(`Connected to ${name}.`, { d: 400 }); say('sftp> bye'); return done({ result: r }); }
-        if (!r.target) { say(`Connected to ${name}, the firewall itself. Its CLI is not part of this lab.`); return done({ result: r }); }
+        if (!r.target) { say(`Connected to ${name}, the firewall itself. Its command line is in Device, Command Line.`); return done({ result: r }); }
         say(`${user}@${name}: authenticated with your key`, { d: 500, k: 'dim' });
         say(`Welcome to ${r.target.name}. Commands now run from here, "exit" brings you back.`);
         return done({ result: r, enter: r.target, as: user });
@@ -196,6 +198,18 @@ export function exec(input, { cfg, lab, host, now }) {
       host.services.forEach((s) => say(`${s.proto.padEnd(7)}${String(s.port).padEnd(12)}${s.app}`));
       if (!host.services.length) say('nothing listens on this machine', { k: 'dim' });
       return done();
+
+    case 'tcpdump': {
+      flag('-i'); flag('-c');
+      const after = (k) => a[a.indexOf(k) + 1];
+      const peer = a.includes('host') ? ipOf(after('host') || '') : undefined;
+      const lines = capture(host, recent, { peer, port: a.includes('port') ? after('port') : undefined });
+      say('listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes', { k: 'dim' });
+      lines.slice(-40).forEach((l) => say(l, { d: 60 }));
+      if (!lines.length) say('Nothing arrived here and nothing left. Repeat the connection first, from this machine or towards it.', { k: 'dim' });
+      say(`${lines.length} packets captured`, { k: 'dim' });
+      return done();
+    }
 
     case 'smbclient': case 'psql': case 'lpr': case 'mstsc': {
       const SPEC = { smbclient: ['ms-ds-smb', 445, 'NT_STATUS_IO_TIMEOUT', 'smb: \\> dir\n  budget-2026.xlsx\n  contracts'], psql: ['postgres', 5432, 'connection to server timed out', 'psql (16.4)\nstock=#'], lpr: ['hp-jetdirect', 9100, 'printer not responding', 'request id is 214, printing'], mstsc: ['ms-rdp', 3389, 'Remote Desktop cannot connect', 'Remote desktop session opened'] }[cmd];

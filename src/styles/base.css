@@ -155,3 +155,4 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .toast { padding: 10px 14px; border-radius: 8px; background: var(--bg-1); box-shadow: var(--shadow); animation: rise .18s ease-out; }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.btn.lang { padding: 0 8px; font-weight: 500; }

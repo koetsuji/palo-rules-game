@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { english } from '../src/i18n.js';
 import { baseConfig, baseLab, secRule } from '../src/data/company.js';
 import { TICKETS } from '../src/data/tickets.js';
 import { makeIncident, judgeIncident } from '../src/engine/incident.js';
@@ -32,7 +33,7 @@ test('300 random incidents: always noticeable, always fixable, cause always read
 
 test('best practice check finds what the audit would find', () => {
   const list = practice(baseConfig());
-  const has = (name, t) => list.some((f) => f.name === name && t.test(f.title));
+  const has = (name, t) => list.some((f) => f.name === name && t.test(english(f.title)));
   assert.ok(has('TEMP-guest-fix', /Any application on any port/));
   assert.ok(has('Dev-to-UAT', /never matches/));
   assert.ok(has('Corp-Web-Out', /without security profiles/));

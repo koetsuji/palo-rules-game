@@ -5,16 +5,17 @@ import { commandFor, exec, knownNames, parseUrl, prompt, symptom, webFlow, COMMA
 import { resolveTarget } from '../engine/simulate.js';
 import { TICKETS } from '../data/tickets.js';
 import { get, editLab, onCall, openTrace, run, useStore } from '../store.js';
+import { tr } from '../i18n.js';
 
 const verdict = (r) => {
   const s = r.sessions[r.sessions.length - 1];
-  if (!r.sessions.length) return r.ok ? 'The firewall was not involved' : r.summary;
-  const rules = r.sessions.filter((x) => x.rule).map((x) => `${x.rule} (${x.vsys})`).join(', then ');
-  return r.status === 'denied' ? `Stopped by ${s.rule} in ${s.vsys}` : r.ok ? `Allowed by ${rules}` : r.summary;
+  if (!r.sessions.length) return r.ok ? tr`The firewall was not involved` : r.summary;
+  const rules = r.sessions.filter((x) => x.rule).map((x) => `${x.rule} (${x.vsys})`).join(tr`, then `);
+  return r.status === 'denied' ? tr`Stopped by ${s.rule} in ${s.vsys}` : r.ok ? tr`Allowed by ${rules}` : r.summary;
 };
 function WhyLink({ r }) {
   const quiet = useStore((s) => onCall(s));
-  return <button type="button" class={cx('why', r.ok ? 'ok' : 'no')} onClick={() => openTrace(r)}>{quiet ? (r.ok ? 'It works' : 'It fails, and that is all a user can tell you') : verdict(r).replace(/\.$/, '')}. <u>See the trip{quiet && ' (counts as a peek)'}</u></button>;
+  return <button type="button" class={cx('why', r.ok ? 'ok' : 'no')} onClick={() => openTrace(r)}>{quiet ? (r.ok ? tr`It works` : tr`It fails, and that is all a user can tell you`) : verdict(r).replace(/\.$/, '')}. <u>{tr`See the trip`}{quiet && tr` (counts as a peek)`}</u></button>;
 }
 
 export function Endpoint({ initial }) {
@@ -29,12 +30,12 @@ export function Endpoint({ initial }) {
   return (
     <div class="ep">
       <div class="ep-head">
-        <Select aria-label="Machine" value={host.id} onChange={setId} options={[{ group: 'Workstations', items: items((h) => ['pc', 'phone'].includes(h.kind) && !h.internet) }, { group: 'Servers', items: items((h) => !['pc', 'phone'].includes(h.kind) && !h.internet) }, { group: 'Internet', items: items((h) => h.internet) }]} />
-        {screen && <Segmented label="Program" value={mode} onChange={setApp} options={[{ value: 'term', label: <><TerminalIcon size={14} /> Terminal</> }, { value: 'web', label: <><Globe size={14} /> Browser</> }]} />}
+        <Select aria-label={tr`Machine`} value={host.id} onChange={setId} options={[{ group: tr`Workstations`, items: items((h) => ['pc', 'phone'].includes(h.kind) && !h.internet) }, { group: tr`Servers`, items: items((h) => !['pc', 'phone'].includes(h.kind) && !h.internet) }, { group: 'Internet', items: items((h) => h.internet) }]} />
+        {screen && <Segmented label={tr`Program`} value={mode} onChange={setApp} options={[{ value: 'term', label: <><TerminalIcon size={14} />{tr` Terminal`}</> }, { value: 'web', label: <><Globe size={14} />{tr` Browser`}</> }]} />}
       </div>
       <div style={mode === 'term' ? '' : 'display:none'}><Terminal key={host.id} host={host} /></div>
       {screen && <div style={mode === 'web' ? '' : 'display:none'}><Browser key={host.id} host={host} /></div>}
-      <p class="muted ep-foot">Uses the running config, and every connection shows up in Monitor.</p>
+      <p class="muted ep-foot">{tr`Uses the running config, and every connection shows up in Monitor.`}</p>
     </div>
   );
 }
@@ -74,7 +75,7 @@ function Terminal({ host }) {
     if (!t) return;
     hist.current = { list: [...hist.current.list, t], at: hist.current.list.length + 1 };
     const s = get();
-    const res = exec(t, { cfg: s.running, lab: s.lab, host: me });
+    const res = exec(t, { cfg: s.running, lab: s.lab, host: me, recent: s.recent });
     if (res.clear) return setRows([]);
     if (res.result) run(res.result.flow); // same flow again, this time recorded in the logs
     setBusy(true);
@@ -84,13 +85,13 @@ function Terminal({ host }) {
       if (o.text) setRows((r) => [...r, o]);
     }
     if (res.result) setRows((r) => [...r, { why: res.result }]);
-    if (res.gateway) editLab(`Default gateway of ${me.name} set to ${res.gateway}`, (l) => { l.hosts.find((h) => h.id === me.id).gw = res.gateway; });
+    if (res.gateway) editLab(tr`Default gateway of ${me.name} set to ${res.gateway}`, (l) => { l.hosts.find((h) => h.id === me.id).gw = res.gateway; });
     if (res.enter) setStack((x) => [...x, { id: res.enter.id, as: res.as }]);
     if (res.exit) {
       if (stack.length > 1) {
         setRows((r) => [...r, { text: `Connection to ${me.name} closed.`, k: 'dim' }]);
         setStack((x) => x.slice(0, -1));
-      } else setRows((r) => [...r, { text: 'You are at the keyboard of this machine. Pick another one above.', k: 'dim' }]);
+      } else setRows((r) => [...r, { text: tr`You are at the keyboard of this machine. Pick another one above.`, k: 'dim' }]);
     }
     setBusy(false);
     setTimeout(() => field.current?.focus(), 0);
@@ -116,13 +117,13 @@ function Terminal({ host }) {
 
   return (
     <div class="term" ref={box} onClick={() => !String(getSelection()) && field.current?.focus()}>
-      {!rows.length && <p class="dim">{me.name}, {me.ip}. Type help, or start with:</p>}
+      {!rows.length && <p class="dim">{me.name}, {me.ip}{tr`. Type help, or start with:`}</p>}
       {!rows.length && <div class="try">{suggestions(get(), host).map((c) => <button type="button" key={c} onClick={() => enter(c)}>{c}</button>)}</div>}
       {rows.map((r, i) => r.why ? <WhyLink key={i} r={r.why} /> : r.p !== undefined ? <pre key={i}><b class={cx(r.p.includes(host.name) ? '' : 'far')}>{r.p}</b> {r.text}</pre> : <pre key={i} class={r.k}>{r.text}</pre>)}
       {busy ? <pre class="caret">&nbsp;</pre> : (
         <form onSubmit={(e) => { e.preventDefault(); enter(text); }}>
           <b class={cx(stack.length > 1 && 'far')}>{prompt(me, top.as)}</b>
-          <input ref={field} value={text} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={key} aria-label="Command" autocomplete="off" autocapitalize="off" spellcheck={false} />
+          <input ref={field} value={text} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={key} aria-label={tr`Command`} autocomplete="off" autocapitalize="off" spellcheck={false} />
         </form>
       )}
     </div>
@@ -165,10 +166,10 @@ function Browser({ host }) {
   return (
     <div class="web">
       <form class="web-bar" onSubmit={(e) => { e.preventDefault(); open(url); }}>
-        <button type="button" aria-label="Reload" onClick={() => url && open(url)}><RotateCw size={15} className={load ? 'spin' : ''} /></button>
+        <button type="button" aria-label={tr`Reload`} onClick={() => url && open(url)}><RotateCw size={15} className={load ? 'spin' : ''} /></button>
         <label>{page?.kind === 'ok' ? secure ? <Lock size={13} /> : <Unlock size={13} /> : <Globe size={13} />}
-          <input value={url} onInput={(e) => setUrl(e.currentTarget.value)} placeholder="Type an address, for example www.northpier.example" aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck={false} /></label>
-        <button type="submit" aria-label="Go"><ArrowRight size={16} /></button>
+          <input value={url} onInput={(e) => setUrl(e.currentTarget.value)} placeholder={tr`Type an address, for example www.northpier.example`} aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck={false} /></label>
+        <button type="submit" aria-label={tr`Go`}><ArrowRight size={16} /></button>
       </form>
       <div class="web-page">
         {load && <div class="web-load"><i /></div>}
@@ -181,18 +182,18 @@ function Browser({ host }) {
 }
 
 const ERR = {
-  timeout: ['took too long to respond', 'ERR_CONNECTION_TIMED_OUT'], refused: ['refused to connect', 'ERR_CONNECTION_REFUSED'], reset: ['closed the connection unexpectedly', 'ERR_CONNECTION_RESET'],
+  timeout: [tr`took too long to respond`, 'ERR_CONNECTION_TIMED_OUT'], refused: [tr`refused to connect`, 'ERR_CONNECTION_REFUSED'], reset: [tr`closed the connection unexpectedly`, 'ERR_CONNECTION_RESET'],
 };
 
 function Page({ page, dec, file, download }) {
   const { kind, u, r } = page;
-  if (kind === 'bad') return <Err title="This is not an address" text={`"${page.text}" cannot be opened.`} code="ERR_INVALID_URL" />;
-  if (kind === 'dns') return <Err title="This site can't be reached" text={`${u.host} does not exist. Check the spelling.`} code="ERR_NAME_NOT_RESOLVED" />;
+  if (kind === 'bad') return <Err title={tr`This is not an address`} text={tr`"${page.text}" cannot be opened.`} code="ERR_INVALID_URL" />;
+  if (kind === 'dns') return <Err title={tr`This site can't be reached`} text={tr`${u.host} does not exist. Check the spelling.`} code="ERR_NAME_NOT_RESOLVED" />;
   const urlHit = r.threats.find((t) => t.type === 'url');
   if (kind === 'reset' && r.status === 'threat' && urlHit && (u.scheme === 'http' || dec)) {
     return <div class="blockpage"><ShieldAlert size={28} /><h3>Web page blocked</h3><p>Access to this page is not allowed by company policy.</p><p class="mono">User: {r.sessions[0]?.user || 'unknown'}<br />Category: {urlHit.name.replace('URL category ', '')}</p></div>;
   }
-  if (kind !== 'ok') return <Err title="This site can't be reached" text={`${u.host} ${ERR[kind][0]}.`} code={ERR[kind][1]} />;
+  if (kind !== 'ok') return <Err title={tr`This site can't be reached`} text={`${u.host} ${ERR[kind][0]}.`} code={ERR[kind][1]} />;
   return <Site host={r.target} u={u} dec={dec} file={file} download={download} />;
 }
 
@@ -205,12 +206,12 @@ const SITES = {
 
 function Site({ host, u, dec, file, download }) {
   const files = host?.id === 'files.example.org';
-  const [title, text] = SITES[host?.id] || (host?.internet && [host.name, 'The site answers. In real life its page would be here.']) || [host?.name || 'Firewall web interface', 'The page loads.'];
+  const [title, text] = SITES[host?.id] || (host?.internet && [host.name, tr`The site answers. In real life its page would be here.`]) || [host?.name || tr`Firewall web interface`, tr`The page loads.`];
   return (
     <div class="site">
-      <h3>{files ? 'File depot' : title}</h3>
-      <p>{files ? 'Three files to see what your security profiles do.' : text}</p>
-      {files && <ul>{[['report.pdf', ''], ['eicar.com', 'eicar'], ['setup.exe', 'exe']].map(([n, p]) => <li key={n}><span>{n}</span><button type="button" onClick={() => download(n, p)}>Download</button></li>)}</ul>}
+      <h3>{files ? tr`File depot` : title}</h3>
+      <p>{files ? tr`Three files to see what your security profiles do.` : text}</p>
+      {files && <ul>{[['report.pdf', ''], ['eicar.com', 'eicar'], ['setup.exe', 'exe']].map(([n, p]) => <li key={n}><span>{n}</span><button type="button" onClick={() => download(n, p)}>{tr`Download`}</button></li>)}</ul>}
       {file && <p class={cx('dl', file.r.ok ? 'ok' : 'no')}>{file.r.ok ? `${file.name} downloaded.` : `${file.name} failed: the connection was reset.`} <button type="button" onClick={() => openTrace(file.r)}>Why</button></p>}
       {u.scheme === 'https' && <p class="cert">Certificate issued by {dec ? `${get().running.hostname}, so the firewall reads this page` : 'Example Public CA'}</p>}
     </div>

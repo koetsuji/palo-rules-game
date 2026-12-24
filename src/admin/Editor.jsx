@@ -5,6 +5,7 @@ import { SCHEMAS, COLORS, URL_ACTIONS, fibRows, opt } from './schema.jsx';
 import { edit, editLab, useStore } from '../store.js';
 import { clone, rename } from '../engine/config.js';
 import { APPS } from '../engine/apps.js';
+import { tr } from '../i18n.js';
 
 const read = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
 const write = (o, path, v) => {
@@ -35,11 +36,11 @@ export function Editor({ coll, item, preset, vsys, onClose, onSaved }) {
     const e = { ...s.check(o, ctx) };
     const final = s.fix ? s.fix(o) : o;
     if (s.coll !== 'interfaces' || o.parent === 'other') {
-      if (!final.name?.trim()) e.name = 'Give it a name';
-      else if (!/^[\w][\w .\-/]*$/.test(final.name)) e.name = 'Letters, digits, spaces, dots, dashes and underscores only';
-      else if (['any', 'application-default', 'none'].includes(final.name)) e.name = 'This word is reserved';
+      if (!final.name?.trim()) e.name = tr`Give it a name`;
+      else if (!/^[\w][\w .\-/]*$/.test(final.name)) e.name = tr`Letters, digits, spaces, dots, dashes and underscores only`;
+      else if (['any', 'application-default', 'none'].includes(final.name)) e.name = tr`This word is reserved`;
     }
-    if (listOf(s, cfg, lab, vsys).some((x) => x.name === final.name && sameSpot(s, x, final) && (isNew || x.name !== item.name || !sameSpot(s, x, item)))) e.name = 'This name is taken';
+    if (listOf(s, cfg, lab, vsys).some((x) => x.name === final.name && sameSpot(s, x, final) && (isNew || x.name !== item.name || !sameSpot(s, x, item)))) e.name = tr`This name is taken`;
     return Object.fromEntries(Object.entries(e).filter(([, v]) => v));
   }, [o, ctx]);
 
@@ -52,7 +53,7 @@ export function Editor({ coll, item, preset, vsys, onClose, onSaved }) {
       return;
     }
     const final = s.fix ? s.fix(o) : o;
-    const label = `${isNew ? 'Added' : 'Edited'} ${s.singular} ${final.name}`;
+    const label = `${isNew ? 'Added' : tr`Edited`} ${s.singular} ${final.name}`;
     const put = (root) => {
       const list = s.scope === 'rule' ? root[s.coll][vsys] : root[s.coll];
       if (isNew) list.push(final);
@@ -151,7 +152,7 @@ function Routes({ v, set, cfg, self }) {
           <Input aria-label="Destination" placeholder="10.30.130.0/24" class="input mono" value={r.dest} onChange={(x) => up(i, { dest: x })} />
           <Select aria-label="Next hop type" value={r.nhType} onChange={(x) => up(i, { nhType: x, nextHop: '' })} options={[{ value: 'ip', label: 'IP address' }, { value: 'next-vr', label: 'Next VR' }, { value: 'discard', label: 'Discard' }]} />
           {r.nhType === 'next-vr'
-            ? <Select aria-label="Next virtual router" value={r.nextHop} onChange={(x) => up(i, { nextHop: x })} options={[{ value: '', label: 'Pick one' }, ...cfg.vrs.filter((x) => x.name !== self).map((x) => x.name)]} />
+            ? <Select aria-label="Next virtual router" value={r.nextHop} onChange={(x) => up(i, { nextHop: x })} options={[{ value: '', label: tr`Pick one` }, ...cfg.vrs.filter((x) => x.name !== self).map((x) => x.name)]} />
             : <Input aria-label="Next hop" placeholder="10.255.0.3" class="input mono" disabled={r.nhType === 'discard'} value={r.nextHop} onChange={(x) => up(i, { nextHop: x })} />}
           <Button kind="ghost" icon={Trash2} aria-label={`Delete route ${r.name}`} onClick={() => set(v.filter((_, k) => k !== i))} />
         </div>
@@ -165,12 +166,12 @@ function Fib({ cfg, name }) {
   const rows = fibRows(cfg, name);
   return (
     <div class="rows">
-      <p class="muted">What this router would use now. The longest match wins.</p>
+      <p class="muted">{tr`What this router would use now. The longest match wins.`}</p>
       <div class="scroll-x">
         <table class="grid plain">
           <thead><tr><th>Destination</th><th>Next hop</th><th>Interface</th><th>Type</th></tr></thead>
           <tbody>{rows.map((r, i) => (
-            <tr key={i}><td class="mono">{r.dest}</td><td class="mono">{r.nhType === 'discard' ? 'discard' : r.nextHop || 'direct'}</td><td>{r.iface?.name || ''}</td><td>{r.kind}{!r.active && <span class="act no"> inactive</span>}</td></tr>
+            <tr key={i}><td class="mono">{r.dest}</td><td class="mono">{r.nhType === 'discard' ? 'discard' : r.nextHop || 'direct'}</td><td>{r.iface?.name || ''}</td><td>{r.kind}{!r.active && <span class="act no">{tr` inactive`}</span>}</td></tr>
           ))}</tbody>
         </table>
       </div>
@@ -182,7 +183,7 @@ function Listeners({ v, set }) {
   const up = (i, patch) => set(v.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   return (
     <div class="rows">
-      <span class="lab">Listens on</span>
+      <span class="lab">{tr`Listens on`}</span>
       {v.map((r, i) => (
         <div class="row-listen" key={i}>
           <Select aria-label="Application" value={r.app} onChange={(x) => { const [proto, port] = (APPS.find((a) => a.name === x)?.ports[0] || 'tcp/8443').split('/'); up(i, { app: x, proto, port: Number(port) }); }} options={[...new Set([...APPS.map((a) => a.name), r.app])]} />
@@ -191,7 +192,7 @@ function Listeners({ v, set }) {
           <Button kind="ghost" icon={Trash2} aria-label="Remove" onClick={() => set(v.filter((_, k) => k !== i))} />
         </div>
       ))}
-      <div><Button size="sm" icon={Plus} onClick={() => set([...v, { app: 'ssl', proto: 'tcp', port: 443 }])}>Add a port</Button></div>
+      <div><Button size="sm" icon={Plus} onClick={() => set([...v, { app: 'ssl', proto: 'tcp', port: 443 }])}>{tr`Add a port`}</Button></div>
     </div>
   );
 }

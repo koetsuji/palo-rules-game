@@ -52,7 +52,7 @@ test('a wrong gateway on the server gives incomplete and 0 bytes received', () =
 test('missing return route sends the reply to the wrong vsys', () => {
   const r = run(baseConfig(), { from: 'bkp01', to: 'file01', app: 'ssh' });
   assert.equal(r.ok, false);
-  assert.match(r.summary, /vr-corp has no proper return route/);
+  assert.match(r.summary, /vr-corp.*(proper return route|route de retour)/);
 });
 
 test('application-default refuses the right app on the wrong port', () => {
@@ -109,7 +109,7 @@ test('U-turn inside one subnet needs source NAT too', () => {
   lab.hosts.push({ ...lab.hosts.find((h) => h.name === 'mail01'), id: 'x', name: 'dmz-client', ip: '10.20.60.99' });
   c.nat.vsys2.unshift(natRule('u', { id: 'n', from: ['DMZ'], to: 'Untrust', dst: ['web01-public'], dType: 'static', dAddr: 'web01' }));
   const flow = { from: 'dmz-client', to: '203.0.113.10', app: 'ssl' };
-  assert.match(run(c, flow, lab).summary, /bypasses the firewall/);
+  assert.match(run(c, flow, lab).summary, /bypasses the firewall|contourne le pare-feu/);
   Object.assign(c.nat.vsys2[0], { sType: 'dipp', sIf: 'ethernet1/3.60' });
   assert.equal(run(c, flow, lab).ok, true);
 });
@@ -135,7 +135,7 @@ test('interface without zone drops everything', () => {
 
 test('commit check finds shadowed rules and broken references', () => {
   const c = baseConfig();
-  assert.ok(validate(c).warnings.some((w) => /Dev-to-UAT/.test(w.where) && /shadowed by Block-Office-to-DC/.test(w.text)));
+  assert.ok(validate(c).warnings.some((w) => /Dev-to-UAT/.test(w.where) && w.kind === 'shadow' && w.text.includes('Block-Office-to-DC')));
   c.security.vsys1[0].to = ['Nowhere'];
   assert.ok(validate(c).errors.some((e) => /Nowhere/.test(e.text)));
 });

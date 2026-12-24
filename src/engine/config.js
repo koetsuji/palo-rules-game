@@ -5,6 +5,7 @@ import {
 } from './resolve.js';
 import { l3 } from './simulate.js';
 import { URL_CATEGORIES } from './apps.js';
+import { tr } from '../i18n.js';
 
 export const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -43,78 +44,78 @@ export function validate(cfg) {
   const errors = [];
   const warnings = [];
   const E = (where, text) => errors.push({ where, text });
-  const W = (where, text) => warnings.push({ where, text });
+  const W = (where, text, kind) => warnings.push({ where, text, kind });
   const zoneOk = (v, z) => z === 'any' || cfg.zones.some((x) => x.vsys === v && x.name === z);
 
   cfg.interfaces.forEach((i) => {
     const at = `Network / Interfaces / ${i.name}`;
-    if (i.ip && !isCidr(i.ip)) E(at, `"${i.ip}" is not an address with a mask, for example 10.10.70.1/24`);
-    if (i.zone && !zoneOk(i.vsys, i.zone)) E(at, `zone ${i.zone} does not exist in ${i.vsys}`);
-    if (i.vr && !cfg.vrs.some((v) => v.name === i.vr)) E(at, `virtual router ${i.vr} does not exist`);
-    if (i.mgmt && !cfg.mgmtProfiles.some((m) => m.name === i.mgmt)) E(at, `management profile ${i.mgmt} does not exist`);
-    if (i.ip && !i.zone) W(at, 'has an address but no security zone: all its traffic will be dropped');
-    if (i.ip && !i.vr) W(at, 'has an address but no virtual router');
+    if (i.ip && !isCidr(i.ip)) E(at, tr`"${i.ip}" is not an address with a mask, for example 10.10.70.1/24`);
+    if (i.zone && !zoneOk(i.vsys, i.zone)) E(at, tr`zone ${i.zone} does not exist in ${i.vsys}`);
+    if (i.vr && !cfg.vrs.some((v) => v.name === i.vr)) E(at, tr`virtual router ${i.vr} does not exist`);
+    if (i.mgmt && !cfg.mgmtProfiles.some((m) => m.name === i.mgmt)) E(at, tr`management profile ${i.mgmt} does not exist`);
+    if (i.ip && !i.zone) W(at, tr`has an address but no security zone: all its traffic will be dropped`);
+    if (i.ip && !i.vr) W(at, tr`has an address but no virtual router`);
   });
   const up = l3(cfg).filter((i) => isCidr(i.ip));
   up.forEach((a, k) => up.slice(k + 1).forEach((b) => {
-    if (a.vr === b.vr && a.vr && covers(literalRanges(network(a.ip)), literalRanges(network(b.ip)))) E(`Network / Interfaces / ${b.name}`, `subnet overlaps with ${a.name} in ${a.vr}`);
-    else if (a.ip.split('/')[0] === b.ip.split('/')[0]) E(`Network / Interfaces / ${b.name}`, `same address as ${a.name}`);
+    if (a.vr === b.vr && a.vr && covers(literalRanges(network(a.ip)), literalRanges(network(b.ip)))) E(`Network / Interfaces / ${b.name}`, tr`subnet overlaps with ${a.name} in ${a.vr}`);
+    else if (a.ip.split('/')[0] === b.ip.split('/')[0]) E(`Network / Interfaces / ${b.name}`, tr`same address as ${a.name}`);
   }));
   cfg.vrs.forEach((v) => v.routes.forEach((r) => {
     const at = `Network / Virtual Routers / ${v.name} / ${r.name}`;
-    if (!isCidr(r.dest)) E(at, `"${r.dest}" is not a network`);
+    if (!isCidr(r.dest)) E(at, tr`"${r.dest}" is not a network`);
     if (r.nhType === 'ip') {
-      if (!isIp(r.nextHop)) E(at, 'next hop is not an address');
-      else if (!up.some((i) => i.vr === v.name && inCidr(r.nextHop, network(i.ip)))) W(at, `next hop ${r.nextHop} is not on a connected network, the route stays inactive`);
+      if (!isIp(r.nextHop)) E(at, tr`next hop is not an address`);
+      else if (!up.some((i) => i.vr === v.name && inCidr(r.nextHop, network(i.ip)))) W(at, tr`next hop ${r.nextHop} is not on a connected network, the route stays inactive`);
     }
-    if (r.nhType === 'next-vr' && !cfg.vrs.some((x) => x.name === r.nextHop)) E(at, `virtual router ${r.nextHop} does not exist`);
+    if (r.nhType === 'next-vr' && !cfg.vrs.some((x) => x.name === r.nextHop)) E(at, tr`virtual router ${r.nextHop} does not exist`);
   }));
   cfg.addressGroups.forEach((g) => {
-    if (g.type === 'static') g.members.forEach((m) => !addressExists(cfg, g.loc, m) && E(`Objects / Address Groups / ${g.name}`, `${m} does not exist`));
+    if (g.type === 'static') g.members.forEach((m) => !addressExists(cfg, g.loc, m) && E(`Objects / Address Groups / ${g.name}`, tr`${m} does not exist`));
   });
 
   cfg.vsys.forEach(({ id: v }) => {
     const names = new Set();
     (cfg.security[v] || []).forEach((r, k, all) => {
       const at = `${v} / Security / ${r.name}`;
-      if (names.has(r.name)) E(at, 'another rule has the same name');
+      if (names.has(r.name)) E(at, tr`another rule has the same name`);
       names.add(r.name);
-      [...r.from, ...r.to].forEach((z) => !zoneOk(v, z) && E(at, `zone ${z} does not exist`));
-      [...r.src, ...r.dst].forEach((x) => !addressExists(cfg, v, x) && E(at, `address ${x} does not exist`));
-      r.app.forEach((x) => !appExists(cfg, v, x) && E(at, `application ${x} does not exist`));
-      r.service.forEach((x) => !serviceExists(cfg, v, x) && E(at, `service ${x} does not exist`));
-      r.url.forEach((x) => x !== 'any' && !URL_CATEGORIES.includes(x) && !visible(cfg.urlCats, v).some((c) => c.name === x) && E(at, `URL category ${x} does not exist`));
-      if (r.profile?.mode === 'group' && !find(cfg.profileGroups, v, r.profile.group)) E(at, 'the security profile group is missing');
+      [...r.from, ...r.to].forEach((z) => !zoneOk(v, z) && E(at, tr`zone ${z} does not exist`));
+      [...r.src, ...r.dst].forEach((x) => !addressExists(cfg, v, x) && E(at, tr`address ${x} does not exist`));
+      r.app.forEach((x) => !appExists(cfg, v, x) && E(at, tr`application ${x} does not exist`));
+      r.service.forEach((x) => !serviceExists(cfg, v, x) && E(at, tr`service ${x} does not exist`));
+      r.url.forEach((x) => x !== 'any' && !URL_CATEGORIES.includes(x) && !visible(cfg.urlCats, v).some((c) => c.name === x) && E(at, tr`URL category ${x} does not exist`));
+      if (r.profile?.mode === 'group' && !find(cfg.profileGroups, v, r.profile.group)) E(at, tr`the security profile group is missing`);
       if (r.disabled) return;
       const above = all.slice(0, k).find((a) => shadows(cfg, v, a, r));
-      if (above) W(at, `is shadowed by ${above.name}: it will never match`);
-      if (r.action === 'allow' && r.from.includes('any') && r.to.includes('any') && r.src.includes('any') && r.dst.includes('any') && r.app.includes('any')) W(at, 'allows everything');
+      if (above) W(at, tr`is shadowed by ${above.name}: it will never match`, 'shadow');
+      if (r.action === 'allow' && r.from.includes('any') && r.to.includes('any') && r.src.includes('any') && r.dst.includes('any') && r.app.includes('any')) W(at, tr`allows everything`);
       if (r.action === 'allow' && !r.app.includes('any')) {
         const apps = expandApps(cfg, v, r.app);
         r.app.forEach((x) => {
           const miss = (appInfo(cfg, v, x)?.needs || []).filter((d) => !apps.includes(d));
-          if (miss.length) W(at, `application ${x} also needs ${miss.join(', ')}`);
+          if (miss.length) W(at, tr`application ${x} also needs ${miss.join(', ')}`);
         });
       }
     });
     const nn = new Set();
     (cfg.nat[v] || []).forEach((r) => {
       const at = `${v} / NAT / ${r.name}`;
-      if (nn.has(r.name)) E(at, 'another rule has the same name');
+      if (nn.has(r.name)) E(at, tr`another rule has the same name`);
       nn.add(r.name);
-      r.from.forEach((z) => !zoneOk(v, z) && E(at, `zone ${z} does not exist`));
-      if (!r.to || r.to === 'any') W(at, 'destination zone is any');
-      if (r.to && !zoneOk(v, r.to)) E(at, `zone ${r.to} does not exist`);
-      [...r.src, ...r.dst, ...(r.sAddr || [])].forEach((x) => !addressExists(cfg, v, x) && E(at, `address ${x} does not exist`));
-      if (r.sType === 'dipp' && r.sAddrType === 'interface' && !r.sIf) E(at, 'source translation needs an interface');
-      if (r.sType !== 'none' && (r.sType !== 'dipp' || r.sAddrType === 'translated') && !r.sAddr?.length) E(at, 'source translation needs a translated address');
-      if (r.dType !== 'none' && !r.dAddr) E(at, 'destination translation needs a translated address');
-      if (r.dType !== 'none' && r.dAddr && !addressExists(cfg, v, r.dAddr)) E(at, `address ${r.dAddr} does not exist`);
+      r.from.forEach((z) => !zoneOk(v, z) && E(at, tr`zone ${z} does not exist`));
+      if (!r.to || r.to === 'any') W(at, tr`destination zone is any`);
+      if (r.to && !zoneOk(v, r.to)) E(at, tr`zone ${r.to} does not exist`);
+      [...r.src, ...r.dst, ...(r.sAddr || [])].forEach((x) => !addressExists(cfg, v, x) && E(at, tr`address ${x} does not exist`));
+      if (r.sType === 'dipp' && r.sAddrType === 'interface' && !r.sIf) E(at, tr`source translation needs an interface`);
+      if (r.sType !== 'none' && (r.sType !== 'dipp' || r.sAddrType === 'translated') && !r.sAddr?.length) E(at, tr`source translation needs a translated address`);
+      if (r.dType !== 'none' && !r.dAddr) E(at, tr`destination translation needs a translated address`);
+      if (r.dType !== 'none' && r.dAddr && !addressExists(cfg, v, r.dAddr)) E(at, tr`address ${r.dAddr} does not exist`);
     });
     ['pbf', 'decryption'].forEach((k) => (cfg[k][v] || []).forEach((r) => {
       const at = `${v} / ${k === 'pbf' ? 'Policy Based Forwarding' : 'Decryption'} / ${r.name}`;
-      [...r.from, ...(Array.isArray(r.to) ? r.to : [])].forEach((z) => !zoneOk(v, z) && E(at, `zone ${z} does not exist`));
-      [...r.src, ...r.dst].forEach((x) => !addressExists(cfg, v, x) && E(at, `address ${x} does not exist`));
+      [...r.from, ...(Array.isArray(r.to) ? r.to : [])].forEach((z) => !zoneOk(v, z) && E(at, tr`zone ${z} does not exist`));
+      [...r.src, ...r.dst].forEach((x) => !addressExists(cfg, v, x) && E(at, tr`address ${x} does not exist`));
     }));
   });
   return { errors, warnings };

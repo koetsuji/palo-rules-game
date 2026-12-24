@@ -5,6 +5,7 @@ import { SCHEMAS } from './schema.jsx';
 import { Editor } from './Editor.jsx';
 import { edit, editLab, set, toast, undo, useStore } from '../store.js';
 import { clone, references, uid } from '../engine/config.js';
+import { tr } from '../i18n.js';
 
 const keyOf = (o) => o.id || `${o.vsys || o.loc || ''}/${o.name}`;
 
@@ -65,12 +66,12 @@ export function Collection({ coll }) {
     if (!rule && s.scope !== 'lab') {
       for (const o of chosen) {
         const used = references(cfg, coll, o);
-        if (used.length) return toast(`${o.name} is still used by ${used.slice(0, 2).join(' and ')}${used.length > 2 ? ` and ${used.length - 2} more` : ''}.`);
+        if (used.length) return toast(tr`${o.name} is still used by ${used.slice(0, 2).join(tr` and `)}${used.length > 2 ? tr` and ${used.length - 2} more` : ''}.`);
       }
     }
-    if (coll === 'interfaces' && chosen.some((o) => /^ethernet1\/\d+$/.test(o.name))) return toast('Physical ports cannot be deleted.');
+    if (coll === 'interfaces' && chosen.some((o) => /^ethernet1\/\d+$/.test(o.name))) return toast(tr`Physical ports cannot be deleted.`);
     mutate(`Deleted ${names}`, (l) => l.filter((o) => !sel.includes(keyOf(o))));
-    if (s.scope !== 'lab') toast(`Deleted ${names}.`, { label: 'Undo', run: undo });
+    if (s.scope !== 'lab') toast(tr`Deleted ${names}.`, { label: tr`Undo`, run: undo });
     setSel([]);
   };
   const copy = () => {
@@ -169,7 +170,7 @@ export function Collection({ coll }) {
                     {rule && <td class="num c-n"><span class="grip"><GripVertical size={13} />{i + 1}</span></td>}
                     <td class="name" style={s.indent?.(o) ? 'padding-left:28px' : ''}>
                       {o.locked ? <span>{o.name}</span> : <button type="button" class="link" title={o.desc || ''} onClick={() => setEd({ item: o })}>{o.name}</button>}
-                      {pending(o) && <span class="pend" title="Not committed yet" />}
+                      {pending(o) && <span class="pend" title={tr`Not committed yet`} />}
                     </td>
                     {cols.map((c) => <td key={(c.g || '') + c.h} data-h={c.g && !/ /.test(c.h) ? `${c.g} ${c.h.toLowerCase()}` : c.h} class={cx(c.num && 'num', c.stick && 'stick')}>{c.cell(o, ctx)}</td>)}
                   </tr>
@@ -191,7 +192,7 @@ export function Collection({ coll }) {
                 return (
                   <tr key={k} class={cx('default', flash === nm && 'flash')}>
                     <td class="c-check"><Lock size={13} /></td><td class="num c-n">{total + (k === 'intra' ? 1 : 2)}</td>
-                    <td class="name"><button type="button" class="link" onClick={() => setDef(k)}>{nm}</button>{JSON.stringify(d) !== JSON.stringify(was) && <span class="pend" title="Not committed yet" />}</td>
+                    <td class="name"><button type="button" class="link" onClick={() => setDef(k)}>{nm}</button>{JSON.stringify(d) !== JSON.stringify(was) && <span class="pend" title={tr`Not committed yet`} />}</td>
                     {cols.map((c) => <td key={(c.g || '') + c.h} data-h={c.g ? `${c.g} ${c.h.toLowerCase()}` : c.h} class={cx(c.num && 'num', c.stick && 'stick')}>{val(c)}</td>)}
                   </tr>
                 );
@@ -199,7 +200,7 @@ export function Collection({ coll }) {
             </tbody>
           </table>
         </div>
-        {!shown.length && <p class="empty">{q ? `Nothing in ${s.title} matches "${q}".` : `No ${s.singular} yet. ${rule && coll === 'nat' ? 'Without NAT rules, addresses are never changed.' : ''}`}</p>}
+        {!shown.length && <p class="empty">{q ? tr`Nothing in ${s.title} matches "${q}".` : tr`No ${s.singular} yet. ${rule && coll === 'nat' ? tr`Without NAT rules, addresses are never changed.` : ''}`}</p>}
       </div>
       {!s.fixed && (
         <footer class="bar">
@@ -236,7 +237,7 @@ function DefaultRule({ which, vsys, onClose }) {
   return (
     <Dialog small title={name} onClose={onClose} footer={<><Button kind="primary" onClick={save}>OK</Button><Button onClick={onClose}>Cancel</Button></>}>
       <div class="form">
-        <p class="full muted">{which === 'intra' ? 'Applies when no rule matched and both sides are in the same zone.' : 'Applies when no rule matched and the traffic goes from one zone to another.'}</p>
+        <p class="full muted">{which === 'intra' ? tr`Applies when no rule matched and both sides are in the same zone.` : tr`Applies when no rule matched and the traffic goes from one zone to another.`}</p>
         <Field label="Action" full><Select value={o.action} onChange={(action) => setO({ ...o, action })} options={['allow', 'deny', 'drop']} /></Field>
         <div class="full"><CheckBox label="Log at session end" value={o.logEnd} onChange={(logEnd) => setO({ ...o, logEnd })} /></div>
       </div>

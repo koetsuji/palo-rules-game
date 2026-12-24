@@ -36,3 +36,4 @@
   .lv { padding: 18px; }
   .lv p { font-size: 15px; line-height: 23px; }
 }
+.wl-act { display: flex; gap: 4px; }

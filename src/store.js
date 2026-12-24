@@ -5,30 +5,38 @@ import { baseConfig, baseLab, AMBIENT } from './data/company.js';
 import { TICKETS, runTicket } from './data/tickets.js';
 import { simulate } from './engine/simulate.js';
 import { clone, diff, validate } from './engine/config.js';
-import { makeIncident, judgeIncident } from './engine/incident.js';
+import { makeIncident, judgeIncident, seeded } from './engine/incident.js';
 import { newFindings } from './engine/practice.js';
+import { counterFor } from './engine/cli.js';
+import { LANG, tr } from './i18n.js';
 
 const KEY = 'palo.lab.v2';
+// The text of an open incident was written in the language of that visit: same seed, new words.
+const reword = (inc) => {
+  if (!inc?.seed || inc.lang === LANG) return inc;
+  const again = makeIncident(inc.code ? baseConfig() : inc.before.config, inc.code ? baseLab() : inc.before.lab, seeded(inc.seed));
+  return again ? { ...inc, text: again.text, cause: again.cause, area: again.area, lang: LANG } : inc;
+};
 const load = () => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    return s && s.candidate && s.running && s.lab ? s : null;
+    return s && s.candidate && s.running && s.lab ? { ...s, incident: reword(s.incident) } : null;
   } catch {
     return null;
   }
 };
-const fresh = () => ({ candidate: baseConfig(), running: baseConfig(), lab: baseLab(), solved: {}, hints: {}, audit: [], snapshots: [], seenIntro: false, reviews: {}, incident: null, shift: { closed: 0, best: 0 } });
+const fresh = () => ({ candidate: baseConfig(), running: baseConfig(), lab: baseLab(), solved: {}, hints: {}, audit: [], snapshots: [], seenIntro: false, reviews: {}, incident: null, shift: { closed: 0, best: 0 }, daily: {} });
 
 let state = {
   ...fresh(), ...load(),
-  logs: [], threats: [], hits: {}, results: {}, undo: [], toasts: [], vsys: 'vsys1',
-  ticket: null, panel: typeof innerWidth === 'number' && innerWidth > 1180, tester: null, trace: null, last: null, find: false, focus: null, incidentResult: null,
+  logs: [], threats: [], hits: {}, recent: [], counters: {}, results: {}, undo: [], toasts: [], vsys: 'vsys1',
+  ticket: null, panel: typeof innerWidth === 'number' && innerWidth > 1180, tester: null, trace: null, last: null, find: false, focus: null, incidentResult: null, challenge: null, cliVsys: 'none',
 };
 const subs = new Set();
 const save = () => {
   try {
-    const { candidate, running, lab, solved, hints, audit, snapshots, seenIntro, reviews, incident, shift } = state;
-    localStorage.setItem(KEY, JSON.stringify({ candidate, running, lab, solved, hints, audit: audit.slice(0, 80), snapshots, seenIntro, reviews, incident, shift }));
+    const { candidate, running, lab, solved, hints, audit, snapshots, seenIntro, reviews, incident, shift, daily } = state;
+    localStorage.setItem(KEY, JSON.stringify({ candidate, running, lab, solved, hints, audit: audit.slice(0, 80), snapshots, seenIntro, reviews, incident, shift, daily }));
   } catch { /* storage full or blocked: the lab still works for this visit */ }
 };
 export const set = (patch, persist) => {
@@ -65,17 +73,17 @@ export function editLab(what, fn) {
 }
 export function undo() {
   if (!state.undo.length) return;
-  set((s) => ({ candidate: s.undo[s.undo.length - 1], undo: s.undo.slice(0, -1), audit: [note('undo', 'Last change undone'), ...s.audit] }), true);
+  set((s) => ({ candidate: s.undo[s.undo.length - 1], undo: s.undo.slice(0, -1), audit: [note('undo', tr`Last change undone`), ...s.audit] }), true);
 }
 export function revert() {
   set((s) => ({ candidate: clone(s.running), undo: [...s.undo.slice(-24), s.candidate], audit: [note('revert', 'Candidate reset to the running config'), ...s.audit] }), true);
-  toast('Candidate reset to the running config.');
+  toast(tr`Candidate reset to the running config.`);
 }
 export function commit() {
   const { errors } = validate(state.candidate);
   if (errors.length) return false;
   const count = changes().length;
-  set((s) => ({ running: clone(s.candidate), audit: [note('commit', `Commit, ${count} change${count === 1 ? '' : 's'}`), ...s.audit] }), true);
+  set((s) => ({ running: clone(s.candidate), audit: [note('commit', count === 1 ? tr`Commit, 1 change` : tr`Commit, ${count} changes`), ...s.audit] }), true);
   if (state.incident && !state.incident.closed) checkIncident();
   else if (state.ticket) check(state.ticket);
   return true;
@@ -88,9 +96,9 @@ export function loadConfig(config, what) {
   set((s) => ({ candidate: { ...base, ...clone(config) }, undo: [...s.undo.slice(-24), s.candidate], audit: [note('load', what), ...s.audit] }), true);
 }
 export function resetLab() {
-  set({ ...fresh(), seenIntro: true, logs: [], threats: [], hits: {}, results: {}, undo: [], ticket: null, trace: null, last: null, incidentResult: null }, true);
+  set({ ...fresh(), seenIntro: true, logs: [], threats: [], hits: {}, recent: [], counters: {}, results: {}, undo: [], ticket: null, trace: null, last: null, incidentResult: null }, true);
   ambient();
-  toast('Lab reset to day one.');
+  toast(tr`Lab reset to day one.`);
 }
 
 /* ---------- traffic ---------- */
@@ -101,8 +109,14 @@ function record(results) {
     results.forEach((r) => r.sessions.forEach((x) => {
       if (x.ruleId) hits[`${x.vsys}/${x.ruleId}`] = { n: (hits[`${x.vsys}/${x.ruleId}`]?.n || 0) + 1, last: Date.now() };
     }));
+    const counters = { ...s.counters };
+    results.forEach((r) => {
+      const k = counterFor(s.running, r);
+      if (k) counters[k] = (counters[k] || 0) + 1;
+    });
     return {
-      hits,
+      hits, counters,
+      recent: [...results].reverse().concat(s.recent).slice(0, 80),
       logs: [...results.flatMap((r) => r.logs).reverse(), ...s.logs].slice(0, 500),
       threats: [...results.flatMap((r) => r.threats).reverse(), ...s.threats].slice(0, 200),
     };
@@ -132,18 +146,21 @@ export function check(id) {
   record(flows);
   const first = res.ok && !state.solved[id];
   set((s) => ({ results: { ...s.results, [id]: res }, solved: res.ok ? { ...s.solved, [id]: s.solved[id] || Date.now() } : s.solved, reviews: first ? { ...s.reviews, [id]: remarks(id, s) } : s.reviews }), true);
-  if (first) toast(`${id} closed. ${t.title}.`);
+  if (first) toast(tr`${id} closed. ${t.title}.`);
   return res;
 }
 /* ---------- incidents ---------- */
 
-export function startIncident() {
-  const inc = makeIncident(state.running, state.lab);
-  if (!inc) return toast('Nothing left to break. Close a few tickets first so more things work.');
+// Without a code: something breaks on your own firewall. With a code (a date): a factory firewall,
+// the same break for everyone who uses the code, while your own lab waits on the side.
+export function startIncident(code = '') {
+  const seed = code || Math.random().toString(36).slice(2, 10);
+  const inc = code ? makeIncident(baseConfig(), baseLab(), seeded(seed)) : makeIncident(state.running, state.lab, seeded(seed));
+  if (!inc) return toast(tr`Nothing left to break. Close a few tickets first so more things work.`);
   const { cfg, lab, ...rest } = inc;
   set((s) => ({
-    incident: { ...rest, started: Date.now(), commits: 0, clues: 0, before: { config: s.running, lab: s.lab } },
-    incidentResult: null, running: cfg, candidate: clone(cfg), lab, undo: [], ticket: null, panel: true, trace: null, last: null, logs: [], threats: [], hits: {},
+    incident: { ...rest, code, seed, lang: LANG, started: Date.now(), clues: 0, before: { config: s.running, candidate: s.candidate, lab: s.lab } }, challenge: null,
+    incidentResult: null, running: cfg, candidate: clone(cfg), lab, undo: [], ticket: null, panel: true, trace: null, last: null, logs: [], threats: [], hits: {}, recent: [], counters: {}, seenIntro: true,
   }), true);
   ambient();
   return undefined;
@@ -155,8 +172,8 @@ export function checkIncident() {
   set({ incidentResult: res });
   if (res.ok && !inc.closed) {
     const took = Math.max(1, Math.round((Date.now() - inc.started) / 1000));
-    set((s) => ({ incident: { ...s.incident, closed: Date.now(), took }, shift: { closed: s.shift.closed + 1, best: s.shift.best ? Math.min(s.shift.best, took) : took } }), true);
-    toast('Incident closed.');
+    set((s) => ({ incident: { ...s.incident, closed: Date.now(), took }, shift: { closed: s.shift.closed + 1, best: s.shift.best ? Math.min(s.shift.best, took) : took }, daily: inc.code && !s.daily[inc.code] ? { ...s.daily, [inc.code]: took } : s.daily }), true);
+    toast(tr`Incident closed.`);
   }
   return res;
 }
@@ -169,9 +186,13 @@ export const openTrace = (trace) => {
 };
 export const clue = () => set((s) => ({ incident: { ...s.incident, clues: s.incident.clues + 1 } }), true);
 export function endIncident(restore) {
-  const { before } = state.incident;
-  set((s) => (restore ? { incident: null, incidentResult: null, running: before.config, candidate: clone(before.config), lab: before.lab, undo: [] } : { incident: null, incidentResult: null }), true);
-  if (restore) toast('The firewall is back to how it was before the incident.');
+  const { before, code } = state.incident;
+  const back = restore || !!code;
+  set(() => (back ? { incident: null, incidentResult: null, running: before.config, candidate: before.candidate || clone(before.config), lab: before.lab, undo: [], logs: [], threats: [], hits: {}, recent: [], counters: {} } : { incident: null, incidentResult: null }), true);
+  if (back) {
+    ambient();
+    toast(code ? tr`Your own firewall is back.` : tr`The firewall is back to how it was before the incident.`);
+  }
 }
 
 // Works, but could an auditor complain about it? Each ticket only answers for what was new when it closed.

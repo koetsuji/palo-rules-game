@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js && node --import ./test/fr.js --test test/*.test.js",
     "predeploy": "npm test && npm run build",
     "deploy": "gh-pages -d dist"
   },
@@ -19,6 +19,7 @@
     "preact": "^10.24.0"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.0",
     "@preact/preset-vite": "^2.9.0",
     "autoprefixer": "^10.4.18",
     "gh-pages": "^6.1.1",

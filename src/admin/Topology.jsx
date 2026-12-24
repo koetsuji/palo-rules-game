@@ -1,13 +1,20 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HostIcon } from '../ui/Trace.jsx';
 import { cx } from '../ui/kit.jsx';
 import { segmentOf, segmentLabel } from '../engine/simulate.js';
 import { onCall, useStore, set } from '../store.js';
+import { baseConfig, baseLab } from '../data/company.js';
+import { tr } from '../i18n.js';
 
 // Drawn from the running config, so a new VLAN or host shows up after a commit.
 export function Topology() {
-  const cfg = useStore((s) => s.running);
-  const lab = useStore((s) => s.lab);
+  const inc = useStore((s) => (onCall(s) ? s.incident : null));
+  const running = useStore((s) => s.running);
+  const live = useStore((s) => s.lab);
+  // During an incident the map is the documentation. Reality is what you have to go and look at.
+  const doc = useMemo(() => inc && (inc.code ? { config: baseConfig(), lab: baseLab() } : inc.before), [inc]);
+  const cfg = doc ? doc.config : running;
+  const lab = doc ? doc.lab : live;
   const last = useStore((s) => (onCall(s) ? null : s.last)); // the line would show where it breaks
   const box = useRef();
   const [path, setPath] = useState(null);
@@ -25,7 +32,7 @@ export function Topology() {
     const used = l3.filter((i) => i.vsys === v && !isLink(i));
     const rows = cfg.zones.filter((z) => z.vsys === v).map((z) => ({ z, ifs: used.filter((i) => i.zone === z.name) })).filter((x) => x.ifs.length);
     const bare = used.filter((i) => !i.zone);
-    return bare.length ? [...rows, { z: { name: 'No zone', color: 'red' }, ifs: bare }] : rows;
+    return bare.length ? [...rows, { z: { name: tr`No zone`, color: 'red' }, ifs: bare }] : rows;
   };
 
   /* overlay for the last test */
@@ -93,7 +100,7 @@ export function Topology() {
 
   const pick = (h) => set({ tester: { from: h.id } });
   const Host = ({ h }) => (
-    <button type="button" class={cx('t-host', h.off && 'off', path && [last.src?.id, last.target?.id].includes(h.id) && 'in')} data-k={`h:${h.id}`} onClick={() => pick(h)} title={`${h.ip}. Click to sit at this machine.`}>
+    <button type="button" class={cx('t-host', h.off && 'off', path && [last.src?.id, last.target?.id].includes(h.id) && 'in')} data-k={`h:${h.id}`} onClick={() => pick(h)} title={tr`${h.ip}. Click to sit at this machine.`}>
       <HostIcon host={h} size={14} />{h.name}
     </button>
   );
@@ -133,7 +140,7 @@ export function Topology() {
       ))}
       {lost.length > 0 && (
         <div class="t-lost">
-          <span class="muted">No firewall interface on their VLAN yet</span>
+          <span class="muted">{tr`No firewall interface on their VLAN yet`}</span>
           <div class="t-hosts">{lost.map((h) => <Host key={h.id} h={h} />)}</div>
         </div>
       )}
