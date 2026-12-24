@@ -482,3 +482,6 @@ h3.gap { font-size: 16px; font-weight: 600; margin: 24px 0 12px; }
   .row-route > :nth-child(1) { grid-column: 1; } .row-route > :nth-child(2) { grid-column: 2 / 4; }
   .row-route > :nth-child(3) { grid-column: 1; } .row-route > :nth-child(4) { grid-column: 2; }
 }
+/* Medium windows: the tabs matter more than the words on the buttons. */
+@media (max-width: 1240px) { .top .hide-s { display: none; } }
+@media (max-width: 1000px) { .top .brand span { display: none; } }

@@ -115,8 +115,8 @@ export default function Admin({ path }) {
           {NAV.map((t) => <a key={t.id} href={link(t.id, flat(t.pages)[0]?.id)} aria-current={t.id === tab.id ? 'page' : undefined}>{t.label}</a>)}
         </nav>
         <div class="top-act">
-          <Button icon={Activity} onClick={() => set({ tester: s.tester ? null : {} })}><span class="hide-s">{tr`Test traffic`}</span></Button>
-          <Button icon={s.incident && !s.incident.closed ? Siren : TicketIcon} aria-pressed={s.panel} class={cx(s.panel && 'on', s.incident && !s.incident.closed && 'alarm')} onClick={() => set({ panel: !s.panel })}><span class="hide-s">{s.incident && !s.incident.closed ? tr`Incident` : tr`Tickets`}</span>{!(s.incident && !s.incident.closed) && <span class="cnt">{open}</span>}</Button>
+          <Button icon={Activity} title={tr`Test traffic`} aria-label={tr`Test traffic`} onClick={() => set({ tester: s.tester ? null : {} })}><span class="hide-s">{tr`Test traffic`}</span></Button>
+          <Button icon={s.incident && !s.incident.closed ? Siren : TicketIcon} aria-pressed={s.panel} title={s.incident && !s.incident.closed ? tr`Incident` : tr`Tickets`} aria-label={s.incident && !s.incident.closed ? tr`Incident` : tr`Tickets`} class={cx(s.panel && 'on', s.incident && !s.incident.closed && 'alarm')} onClick={() => set({ panel: !s.panel })}><span class="hide-s">{s.incident && !s.incident.closed ? tr`Incident` : tr`Tickets`}</span>{!(s.incident && !s.incident.closed) && <span class="cnt">{open}</span>}</Button>
           <Button icon={Download} class={cx('commit-b', n > 0 && 'hot')} onClick={() => setCommitting(true)}>Commit{n > 0 && <span class="cnt">{n}</span>}</Button>
           <Button kind="ghost" icon={Undo2} disabled={!s.undo.length} onClick={undo} aria-label={tr`Undo the last change`} title={tr`Undo the last change`} />
           <Button kind="ghost" icon={Search} onClick={() => set({ find: true })} aria-label="Global Find" title="Global Find (Ctrl K)" />
