@@ -1,11 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Palo Alto Firewall Simulator</title>
+    <title>Palo Rules, a firewall you can break</title>
+    <meta name="description" content="Learn firewall rules, NAT and routing on a simulated firewall with three virtual systems. Beginner and network admin levels, with tickets." />
+    <meta name="theme-color" content="#0a0a0a" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.svg" />
+    <script>
+      try { document.documentElement.dataset.theme = location.hash.startsWith('#/admin') ? localStorage.getItem('palo.theme.admin') || 'light' : localStorage.getItem('palo.theme') || 'dark' } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

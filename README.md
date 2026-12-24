@@ -1,5 +1,47 @@
-This is a simple web game done with Vite + React to test your DNAT / SNAT knowledge.
+# Palo Rules
 
-There will be tickets that asks you to create new rules, you need to find the right configuration for each rule.
+A firewall you can break. Answer tickets, write the rules, commit, send traffic and see which rule decided.
 
-The game can be played here: https://koetsuji.github.io/palo-rules-game/
+**Play it: https://koetsuji.github.io/palo-rules-game/**
+
+![The network admin level](docs/admin.png)
+
+## Two levels
+
+**Beginner.** Rules are sentences ("Allow the web from Office to Internet"). You guess what will happen, then a packet walks across the map and stops at every question the firewall asks. Eight short tickets: default deny, stateful answers, least privilege, rule order, source NAT, destination NAT, applications versus ports, and two firewalls in a row. Then free play.
+
+![The beginner level](docs/beginner.png)
+
+**Network admin.** One firewall split into three virtual systems, CORP, EDGE and DATACENTER, linked by VLAN 900 `interco_vsys`. Laid out like the console you already know:
+
+| Tab | What you can configure |
+|---|---|
+| Policies | Security, NAT, policy based forwarding, decryption |
+| Objects | Addresses, groups (static and by tag), applications, services, dynamic lists, URL categories, tags, schedules, security profiles |
+| Network | Interfaces and VLANs, zones, virtual routers, interface management profiles |
+| Monitor | Traffic log with filter syntax, threat log, configuration log |
+| Device | Virtual systems, user groups, snapshots, export and import |
+| Lab | Your own hosts and VLANs, traffic tests, and endpoints: sit at a machine with a terminal (`ssh`, `ping`, `curl`, `nc`, `traceroute`...) or a browser |
+
+Eighteen tickets, from "Marie cannot print" to U-turn NAT and decryption. A ticket is judged by sending traffic through your running config, so any correct solution is accepted.
+
+The [2025 version](https://koetsuji.github.io/palo-rules-game/legacy/) is still there.
+
+## How real is it?
+
+The simulator follows the documented order for a new session: ingress zone, route lookup, NAT match on the original packet, second lookup after destination NAT, security policy (addresses before NAT, zone after NAT), App-ID, content inspection, egress. Then it walks the reply back, because a missing return route or a wrong gateway is half of real life.
+
+Simplified on purpose: names always resolve, SaaS sites are seen as `ssl`, there is no HA, dynamic routing, QoS or VPN negotiation. The company, its addresses and its people are invented. No traffic leaves your browser.
+
+## Run it
+
+```
+npm install
+npm run dev      # local server
+npm test         # engine, tickets, lessons, terminal
+npm run deploy   # test, build and publish to GitHub Pages
+```
+
+Preact, plain CSS and a small packet engine in `src/engine` with no dependency.
+
+Not affiliated with Palo Alto Networks.

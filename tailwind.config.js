@@ -1,11 +1,6 @@
-/** @type {import('tailwindcss').Config} */
+/** Tailwind is only used by the legacy page. @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
-  theme: {
-    extend: {},
-  },
+  content: ['./legacy/index.html', './src/legacy/**/*.{js,jsx}'],
+  theme: { extend: {} },
   plugins: [],
 }

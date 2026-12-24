@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import preact from '@preact/preset-vite'
 
-// https://vite.dev/config/
+// Two pages: the simulator at / and the original 2025 game at /legacy/
 export default defineConfig({
-  plugins: [react()],
-  base: "/palo-rules-game/", 
+  plugins: [preact()],
+  base: '/palo-rules-game/',
+  build: {
+    rollupOptions: { input: { main: 'index.html', legacy: 'legacy/index.html' } },
+  },
 })
