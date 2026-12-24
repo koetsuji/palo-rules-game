@@ -3,7 +3,7 @@ import { PlusCircle, MinusCircle, Copy, CheckCircle2, Ban, GripVertical, Lock, S
 import { Action, Button, CheckBox, Dialog, Field, Select, cx } from '../ui/kit.jsx';
 import { SCHEMAS } from './schema.jsx';
 import { Editor } from './Editor.jsx';
-import { edit, editLab, set, toast, useStore } from '../store.js';
+import { edit, editLab, set, toast, undo, useStore } from '../store.js';
 import { clone, references, uid } from '../engine/config.js';
 
 const keyOf = (o) => o.id || `${o.vsys || o.loc || ''}/${o.name}`;
@@ -15,10 +15,11 @@ export function Collection({ coll }) {
   const lab = useStore((x) => x.lab);
   const vsys = useStore((x) => x.vsys);
   const hits = useStore((x) => x.hits);
-  const ctx = { cfg, lab, vsys, hits };
   const [q, setQ] = useState('');
   const [sel, setSel] = useState([]);
   const [ed, setEd] = useState(null);
+  const focus = useStore((x) => x.focus);
+  const ctx = { cfg, lab, vsys, hits, open: (c, item) => setEd({ coll: c, item }) };
   const [over, setOver] = useState(null);
   const [drag, setDrag] = useState(null);
   const [def, setDef] = useState(null);
@@ -69,6 +70,7 @@ export function Collection({ coll }) {
     }
     if (coll === 'interfaces' && chosen.some((o) => /^ethernet1\/\d+$/.test(o.name))) return toast('Physical ports cannot be deleted.');
     mutate(`Deleted ${names}`, (l) => l.filter((o) => !sel.includes(keyOf(o))));
+    if (s.scope !== 'lab') toast(`Deleted ${names}.`, { label: 'Undo', run: undo });
     setSel([]);
   };
   const copy = () => {
@@ -120,13 +122,22 @@ export function Collection({ coll }) {
   }, []);
   const span = groups ? 2 : 1;
   const total = rows.length;
+  // arriving from a trace, the search or a finding: scroll to the row and flash it
+  const flash = focus?.page === coll ? focus.name : null;
+  useEffect(() => {
+    if (!flash) return;
+    if (coll === 'interfaces') setKind(flash.replace(/[\d./]+$/, '') || 'ethernet');
+    setTimeout(() => wide.current?.querySelector('tr.flash')?.scrollIntoView({ block: 'center' }), 60);
+  }, [focus]);
+  const free = shown.filter((o) => !o.locked).map(keyOf);
+  const all = free.length > 0 && free.every((k) => sel.includes(k));
   const press = (e, k) => !e.target.closest('button, input, a') && !String(getSelection()) && !s.fixed && flip(k);
 
   return (
     <section class="page list">
       <h1 class="vh">{s.title}</h1>
       {coll === 'interfaces' && (
-        <div class="tabs sub">{[['ethernet', 'Ethernet'], ['loopback', 'Loopback'], ['tunnel', 'Tunnel']].map(([id, l]) => <button type="button" key={id} aria-selected={kind === id} onClick={() => { setKind(id); setSel([]); }}>{l}</button>)}</div>
+        <div class="tabs sub" role="tablist" aria-label="Interface type">{[['ethernet', 'Ethernet'], ['loopback', 'Loopback'], ['tunnel', 'Tunnel']].map(([id, l]) => <button type="button" role="tab" key={id} aria-selected={kind === id} onClick={() => { setKind(id); setSel([]); }}>{l}</button>)}</div>
       )}
       <div class="find">
         <Search size={15} />
@@ -140,10 +151,10 @@ export function Collection({ coll }) {
           <table class={cx('grid', rule && 'rules')}>
             <thead>
               <tr>
-                {!s.fixed && <th class="c-check" rowSpan={span} />}
-                {rule && <th class="num c-n" rowSpan={span} />}
+                {!s.fixed && <th class="c-check" rowSpan={span}><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? [] : free)} /></th>}
+                {rule && <th class="num c-n" rowSpan={span}><span class="vh">Position</span></th>}
                 <th rowSpan={span}>Name</th>
-                {heads.map((h) => (h.g ? <th key={h.g} colSpan={h.cols.length} class="grp">{h.g}</th> : <th key={h.cols[0].h} rowSpan={span} class={cx(h.cols[0].num && 'num')}>{h.cols[0].h}</th>))}
+                {heads.map((h) => (h.g ? <th key={h.g} colSpan={h.cols.length} class="grp">{h.g}</th> : <th key={h.cols[0].h} rowSpan={span} class={cx(h.cols[0].num && 'num', h.cols[0].stick && 'stick')}>{h.cols[0].h}</th>))}
               </tr>
               {groups && <tr>{cols.filter((c) => c.g).map((c) => <th key={c.g + c.h}>{c.h}</th>)}</tr>}
             </thead>
@@ -152,7 +163,7 @@ export function Collection({ coll }) {
                 const k = keyOf(o);
                 const never = rule && unused && !o.disabled && !hits[`${vsys}/${o.id}`];
                 return (
-                  <tr key={k} class={cx(o.disabled && 'off', sel.includes(k) && 'sel', over === k && 'over', never && 'never')} onClick={(e) => !o.locked && press(e, k)}
+                  <tr key={k} class={cx(o.disabled && 'off', sel.includes(k) && 'sel', over === k && 'over', never && 'never', flash === o.name && 'flash')} onClick={(e) => !o.locked && press(e, k)}
                     draggable={rule && !q} onDragStart={(e) => { setDrag(k); e.dataTransfer.effectAllowed = 'move'; }} onDragOver={(e) => { if (rule && drag) { e.preventDefault(); setOver(k); } }} onDrop={() => drop(k)} onDragEnd={() => { setDrag(null); setOver(null); }}>
                     {!s.fixed && <td class="c-check">{o.locked ? <Lock size={13} /> : <input type="checkbox" aria-label={`Select ${o.name}`} checked={sel.includes(k)} onChange={() => flip(k)} />}</td>}
                     {rule && <td class="num c-n"><span class="grip"><GripVertical size={13} />{i + 1}</span></td>}
@@ -160,7 +171,7 @@ export function Collection({ coll }) {
                       {o.locked ? <span>{o.name}</span> : <button type="button" class="link" title={o.desc || ''} onClick={() => setEd({ item: o })}>{o.name}</button>}
                       {pending(o) && <span class="pend" title="Not committed yet" />}
                     </td>
-                    {cols.map((c) => <td key={(c.g || '') + c.h} data-h={c.g && !/ /.test(c.h) ? `${c.g} ${c.h.toLowerCase()}` : c.h} class={cx(c.num && 'num')}>{c.cell(o, ctx)}</td>)}
+                    {cols.map((c) => <td key={(c.g || '') + c.h} data-h={c.g && !/ /.test(c.h) ? `${c.g} ${c.h.toLowerCase()}` : c.h} class={cx(c.num && 'num', c.stick && 'stick')}>{c.cell(o, ctx)}</td>)}
                   </tr>
                 );
               })}
@@ -178,10 +189,10 @@ export function Collection({ coll }) {
                   return <span class="muted">any</span>;
                 };
                 return (
-                  <tr key={k} class="default">
+                  <tr key={k} class={cx('default', flash === nm && 'flash')}>
                     <td class="c-check"><Lock size={13} /></td><td class="num c-n">{total + (k === 'intra' ? 1 : 2)}</td>
                     <td class="name"><button type="button" class="link" onClick={() => setDef(k)}>{nm}</button>{JSON.stringify(d) !== JSON.stringify(was) && <span class="pend" title="Not committed yet" />}</td>
-                    {cols.map((c) => <td key={(c.g || '') + c.h} data-h={c.g ? `${c.g} ${c.h.toLowerCase()}` : c.h} class={cx(c.num && 'num')}>{val(c)}</td>)}
+                    {cols.map((c) => <td key={(c.g || '') + c.h} data-h={c.g ? `${c.g} ${c.h.toLowerCase()}` : c.h} class={cx(c.num && 'num', c.stick && 'stick')}>{val(c)}</td>)}
                   </tr>
                 );
               })}
@@ -206,7 +217,7 @@ export function Collection({ coll }) {
           </>}
         </footer>
       )}
-      {ed && <Editor coll={coll} vsys={vsys} item={ed.item} onClose={() => setEd(null)} />}
+      {ed && <Editor key={`${ed.coll || coll}-${ed.item?.name || ''}`} coll={ed.coll || coll} vsys={vsys} item={ed.item} onClose={() => setEd(null)} />}
       {def && <DefaultRule which={def} vsys={vsys} onClose={() => setDef(null)} />}
     </section>
   );

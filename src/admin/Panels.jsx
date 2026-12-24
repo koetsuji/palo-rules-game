@@ -1,12 +1,26 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { X, Play, Check, ChevronLeft, CircleDashed, Lightbulb, RotateCw, ArrowLeftRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { X, Play, Check, ChevronLeft, CircleDashed, Lightbulb, RotateCw, ArrowLeftRight, Siren, Laptop, ArrowRight } from 'lucide-react';
 import { Button, Dialog, Field, Input, Segmented, Select, cx } from '../ui/kit.jsx';
 import { HostIcon, Trace } from '../ui/Trace.jsx';
 import { TICKETS, LEVELS } from '../data/tickets.js';
 import { PAYLOADS } from '../engine/apps.js';
 import { allApps } from '../engine/resolve.js';
 import { validate } from '../engine/config.js';
-import { changes, check, commit, hint, run, set, toast, useStore } from '../store.js';
+import { changes, check, checkIncident, clue, commit, endIncident, go, hint, onCall, peek, review, run, set, startIncident, toast, useStore } from '../store.js';
+
+// The full explanation, behind one click while an incident is open.
+export function Trip({ r, cfg }) {
+  const quiet = useStore((s) => onCall(s));
+  const [shown, setShown] = useState(false);
+  if (!quiet || shown) return <Trace r={r} cfg={cfg} open={go} />;
+  return (
+    <div class="gate">
+      <p class={cx('act', r.ok ? 'ok' : 'no')}>{r.ok ? 'It works.' : 'It fails.'}</p>
+      <Button onClick={() => { setShown(true); peek(); }}>Show the whole trip</Button>
+      <p class="muted">You are on an incident. The trip gives the answer away, so it counts as a peek.</p>
+    </div>
+  );
+}
 
 /* ---------- traffic test ---------- */
 
@@ -46,7 +60,7 @@ export function Tester({ initial = {} }) {
         </div>
         {f.cfg === 'running' && dirty && <p class="full note c-amber">You have changes that are not committed. This test ignores them.</p>}
       </form>
-      {r && <Trace key={r.logs[0]?.id || Math.random()} r={r} cfg={f.cfg === 'candidate' ? candidate : running} />}
+      {r && <Trip key={r.flow.sport || r.logs[0]?.id || Math.random()} r={r} cfg={f.cfg === 'candidate' ? candidate : running} />}
     </div>
   );
 }
@@ -73,13 +87,16 @@ export function Tickets({ onTrace }) {
   const open = useStore((s) => s.ticket);
   const solved = useStore((s) => s.solved);
   const t = TICKETS.find((x) => x.id === open);
+  const incident = useStore((s) => s.incident);
+  if (incident) return <Incident onTrace={onTrace} />;
   if (t) return <Ticket t={t} onTrace={onTrace} />;
   const next = TICKETS.find((x) => !solved[x.id]);
   const done = Object.keys(solved).length;
   return (
     <div class="tk-list">
       <div class="tk-progress"><span>{done} of {TICKETS.length} closed</span><div class="meter"><i style={`width:${(done / TICKETS.length) * 100}%`} /></div></div>
-      {done === TICKETS.length && <p class="note c-green">Every ticket is closed. The lab is yours: add a VLAN, break a route, publish a server.</p>}
+      {done === TICKETS.length && <p class="note c-green">Every ticket is closed. Now go on call.</p>}
+      <OnCall />
       {LEVELS.map((l, n) => (
         <section key={l}>
           <h3>{l}</h3>
@@ -112,32 +129,122 @@ function Ticket({ t, onTrace }) {
     <article class="tk-one">
       <button type="button" class="back" onClick={() => set({ ticket: null })}><ChevronLeft size={16} />All tickets</button>
       <h3>{t.title}</h3>
-      <p class="muted">{t.id} from {t.from}. Look in {t.where}.</p>
+      <p class="muted">{t.id} from {t.from}.</p>
       {t.after && <p class="muted">Easier after {t.after}.</p>}
       <p class="tk-body">{t.body}</p>
+      <div class="tk-act">
+        <Button size="sm" icon={Laptop} onClick={() => set({ tester: { from: t.checks[0].flow.from } })}>Sit at {t.checks[0].flow.from}</Button>
+        {[...new Set(t.where.match(/vsys\d/g) || [])].map((v) => <Button size="sm" key={v} icon={ArrowRight} onClick={() => go({ page: 'security', vsys: v })}>{v} rules</Button>)}
+      </div>
       <h4>It is closed when</h4>
-      <ul class="checks-list">
-        {(res?.results || t.checks).map((c, i) => (
-          <li key={i} class={res ? (c.ok ? 'ok' : 'no') : ''}>
-            <span class="si">{res ? (c.ok ? <Check size={13} /> : <X size={13} />) : null}</span>
-            <span>{c.label}{res && !c.ok && c.result && <small>{c.result.ok ? 'It passes, and it should not.' : c.result.summary}</small>}</span>
-            {c.result && <button type="button" class="link" onClick={() => onTrace(c.result)}>Trace</button>}
-          </li>
-        ))}
-      </ul>
-      {n > 0 && <p class="note c-amber">{n} {n === 1 ? 'change is' : 'changes are'} not committed. Checks use the running config.</p>}
+      <Checks list={res?.results || t.checks} ran={!!res} onTrace={onTrace} />
+      <Pending n={n} />
       <div class="tk-act">
         <Button kind="primary" icon={RotateCw} onClick={() => check(t.id)}>Run the checks</Button>
         {!solved && shown < t.hints.length && <Button icon={Lightbulb} onClick={() => hint(t.id)}>{shown ? 'Next hint' : 'Give me a hint'}</Button>}
       </div>
       {shown > 0 && <ol class="hints">{t.hints.slice(0, shown).map((h, i) => <li key={i}>{h}</li>)}</ol>}
       {solved && <div class="note c-green"><b>Closed.</b> {t.lesson}</div>}
+      {solved && <Review id={t.id} />}
       {solved && next && <Button onClick={() => set({ ticket: next.id })}>Next: {next.title}</Button>}
     </article>
   );
 }
 
+const Checks = ({ list, ran, onTrace, quiet }) => (
+  <ul class="checks-list">
+    {list.map((c, i) => (
+      <li key={i} class={ran ? (c.ok ? 'ok' : 'no') : ''}>
+        <span class="si">{ran ? (c.ok ? <Check size={13} /> : <X size={13} />) : null}</span>
+        <span>{c.label}{ran && !c.ok && (c.note || (c.result && !quiet)) && <small>{c.note || (c.result.ok ? 'It passes, and it should not.' : c.result.summary)}</small>}</span>
+        {c.result && !quiet && <button type="button" class="link" onClick={() => onTrace(c.result)}>Trace</button>}
+      </li>
+    ))}
+  </ul>
+);
+const Pending = ({ n }) => n > 0 && <p class="note c-amber">{n} {n === 1 ? 'change is' : 'changes are'} not committed. Checks use the running config.</p>;
+
+/* It works. Would an auditor sign it? */
+function Review({ id }) {
+  const running = useStore((s) => s.running);
+  const reviews = useStore((s) => s.reviews);
+  const list = useMemo(() => review(id), [running, reviews, id]);
+  if (!reviews[id]) return null;
+  if (!list.length) return <p class="note c-blue"><b>Clean.</b> The best practice check has nothing to say about your changes.</p>;
+  return (
+    <div class="note c-amber review">
+      <b>It works, and an auditor would still circle this:</b>
+      <ul>{list.slice(0, 4).map((f) => <li key={f.key}><button type="button" class="link" onClick={() => go(f)}>{f.name}</button>{f.vsys && <span class="muted"> in {f.vsys}</span>}<span>{f.title}. {f.why}</span></li>)}</ul>
+      {list.length > 4 && <button type="button" class="link" onClick={() => go({ page: 'practice' })}>{list.length - 4} more in Best Practice Check</button>}
+    </div>
+  );
+}
+
+/* ---------- on call: something breaks, somebody complains ---------- */
+
+const score = ({ clues, peeks = 0 }) => {
+  const l = [clues && `${clues} ${clues === 1 ? 'clue' : 'clues'}`, peeks && `${peeks} ${peeks === 1 ? 'peek' : 'peeks'}`].filter(Boolean);
+  return l.length ? `, with ${l.join(' and ')}` : ', with no help at all';
+};
+const time = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+
+function OnCall() {
+  const shift = useStore((s) => s.shift);
+  const running = useStore((s) => s.running);
+  const candidate = useStore((s) => s.candidate);
+  const dirty = running !== candidate && changes().length > 0;
+  return (
+    <section class="oncall">
+      <h3>On call</h3>
+      <p>One random thing breaks on your firewall or on a server, and someone complains. You find it and fix it. Different every time.</p>
+      <div class="tk-act"><Button icon={Siren} disabled={dirty} onClick={startIncident}>Start an incident</Button></div>
+      {dirty && <p class="muted">Commit or revert your changes first.</p>}
+      {shift.closed > 0 && <p class="muted">{shift.closed} closed so far, fastest in {time(shift.best)}.</p>}
+    </section>
+  );
+}
+
+function Incident({ onTrace }) {
+  const inc = useStore((s) => s.incident);
+  const res = useStore((s) => s.incidentResult);
+  const running = useStore((s) => s.running);
+  const candidate = useStore((s) => s.candidate);
+  const [sure, setSure] = useState(false);
+  const n = running === candidate ? 0 : changes().length;
+  const clues = [
+    `Repeat it from ${inc.flow.from}, then read the traffic log. Is it blocked, allowed with no reply, or missing from the log? Each one points somewhere else.`,
+    inc.others ? `${inc.others === 1 ? 'One other connection is' : `${inc.others} other connections are`} down for the same reason. What do they share?` : 'Nothing else is affected, so it is specific to this connection.',
+    `The fault is in: ${inc.area}.`,
+    inc.cause,
+  ];
+  const todo = [{ label: `${inc.flow.from} reaches ${inc.flow.to} (${inc.flow.app})` }, { label: 'Everything that worked before the incident works again' }, { label: 'Your fix did not open anything new' }];
+  return (
+    <article class="tk-one">
+      <h3>{inc.closed ? 'Incident closed' : 'Something broke'}</h3>
+      <p class="tk-body">{inc.text}</p>
+      {!inc.closed && <div class="tk-act"><Button size="sm" icon={Laptop} onClick={() => set({ tester: { from: inc.flow.from } })}>Sit at {inc.flow.from}</Button><Button size="sm" icon={ArrowRight} onClick={() => (location.hash = '#/admin/monitor/traffic')}>Traffic log</Button></div>}
+      <h4>It is closed when</h4>
+      <Checks list={res?.results || todo} ran={!!res} onTrace={onTrace} quiet={!inc.closed} />
+      <Pending n={n} />
+      {!inc.closed && (
+        <div class="tk-act">
+          <Button kind="primary" icon={RotateCw} onClick={checkIncident}>Run the checks</Button>
+          {inc.clues < clues.length && <Button icon={Lightbulb} onClick={clue}>{inc.clues === clues.length - 1 ? 'Tell me what it is' : inc.clues ? 'Next clue' : 'Give me a clue'}</Button>}
+        </div>
+      )}
+      {inc.clues > 0 && !inc.closed && <ol class="hints">{clues.slice(0, inc.clues).map((c, i) => <li key={i}>{c}</li>)}</ol>}
+      {inc.closed && <div class="note c-green"><b>Fixed in {time(inc.took)}{score(inc)}.</b> {inc.cause}</div>}
+      {inc.closed
+        ? <div class="tk-act"><Button kind="primary" icon={Siren} disabled={n > 0} onClick={() => { endIncident(false); startIncident(); }}>Another one</Button><Button onClick={() => endIncident(false)}>Back to the tickets</Button></div>
+        : <div class="giveup">{sure ? <Button size="sm" kind="danger" onClick={() => endIncident(true)}>Yes, restore the firewall from before</Button> : <button type="button" class="link" onClick={() => setSure(true)}>Give up</button>}</div>}
+    </article>
+  );
+}
+
 /* ---------- commit ---------- */
+
+const LABEL = { from: 'Source zone', to: 'Destination zone', src: 'Source address', dst: 'Destination address', negSrc: 'Negate source', negDst: 'Negate destination', app: 'Application', service: 'Service', user: 'Source user', url: 'URL category', action: 'Action', profile: 'Security profiles', logEnd: 'Log at session end', logStart: 'Log at session start', disabled: 'Disabled', desc: 'Description', tags: 'Tags', schedule: 'Schedule', type: 'Type', sType: 'Source translation', sAddr: 'Translated source', sIf: 'Translation interface', sAddrType: 'Source address type', dType: 'Destination translation', dAddr: 'Translated destination', dPort: 'Translated port', biDir: 'Bi-directional', toIf: 'Destination interface', ip: 'IP address', tag: 'VLAN tag', zone: 'Security zone', vr: 'Virtual router', mgmt: 'Management profile', up: 'Link up', value: 'Address', members: 'Members', entries: 'Entries', routes: 'Static routes', name: 'Name', userId: 'User-ID', color: 'Colour', filter: 'Match', port: 'Port', proto: 'Protocol', permitted: 'Permitted addresses' };
+const say = (v) => ({ true: 'yes', false: 'no', dipp: 'dynamic IP and port' }[v] || v);
 
 export function CommitDialog({ onClose }) {
   const candidate = useStore((s) => s.candidate);
@@ -170,7 +277,7 @@ export function CommitDialog({ onClose }) {
               <span class="op">{verb[d.op]}</span>
               <div>
                 <span>{d.label} <b>{d.name}</b>{d.scope && <span class="muted"> in {d.scope}</span>}</span>
-                {d.fields?.map((x) => <span key={x.k} class="chg"><span class="muted">{x.k}</span> <del>{x.from}</del> <ins>{x.to}</ins></span>)}
+                {d.fields?.map((x) => <span key={x.k} class="chg"><span class="muted">{LABEL[x.k] || x.k}</span> <del>{say(x.from)}</del> <ins>{say(x.to)}</ins></span>)}
               </div>
             </li>
           ))}

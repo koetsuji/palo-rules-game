@@ -273,7 +273,7 @@ function pass(ctx, ingress, pkt) {
 
   let r1 = go(pkt.dst);
   if (!r1) {
-    step('route', false, `No route to ${pkt.dst}`, `${ingress.vr} has no matching entry, not even a default route. The packet is dropped before a session exists, so nothing shows in the traffic log.`);
+    step('route', false, `No route to ${pkt.dst}`, `${ingress.vr} has no matching entry, not even a default route. The packet is dropped before a session exists, so nothing shows in the traffic log.`, { vr: ingress.vr });
     return drop('no-route', `${ingress.vr} has no route to ${pkt.dst}`);
   }
   if (r1.discard || r1.nhType === 'discard') {
@@ -285,7 +285,7 @@ function pass(ctx, ingress, pkt) {
     step('route', false, `Leaves by ${r1.iface.name}`, 'The egress interface has no security zone, so the packet is dropped.');
     return drop('no-zone', `${r1.iface.name} has no zone`);
   }
-  step('route', true, `Routed towards ${to}`, `${say(r1)} That makes the destination zone ${to}.`, { zone: to, iface: r1.iface.name });
+  step('route', true, `Routed towards ${to}`, `${say(r1)} That makes the destination zone ${to}.`, { zone: to, iface: r1.iface.name, vr: r1.vr || ingress.vr });
 
   /* NAT match: original packet, zones from the first lookup */
   const nat = matchNat(cfg, vsys, { ...c0, to, egress: r1.iface.name }, dns);

@@ -8,7 +8,7 @@ A firewall you can break. Answer tickets, write the rules, commit, send traffic 
 
 ## Two levels
 
-**Beginner.** Rules are sentences ("Allow the web from Office to Internet"). You guess what will happen, then a packet walks across the map and stops at every question the firewall asks. Eight short tickets: default deny, stateful answers, least privilege, rule order, source NAT, destination NAT, applications versus ports, and two firewalls in a row. Then free play.
+**Beginner.** Rules are sentences ("Allow the web from Office to Internet"). You guess what will happen, then a packet walks across the map and stops at every question the firewall asks. Eight short tickets: default deny, stateful answers, least privilege, rule order, source NAT, destination NAT, applications versus ports, and two firewalls in a row. Hints when you are stuck, the real rule under every sentence, free play on the map, and a recap with the proper names.
 
 ![The beginner level](docs/beginner.png)
 
@@ -16,14 +16,16 @@ A firewall you can break. Answer tickets, write the rules, commit, send traffic 
 
 | Tab | What you can configure |
 |---|---|
-| Policies | Security, NAT, policy based forwarding, decryption |
+| Policies | Security, NAT, policy based forwarding, decryption, best practice check |
 | Objects | Addresses, groups (static and by tag), applications, services, dynamic lists, URL categories, tags, schedules, security profiles |
 | Network | Interfaces and VLANs, zones, virtual routers, interface management profiles |
 | Monitor | Traffic log with filter syntax, threat log, configuration log |
 | Device | Virtual systems, user groups, snapshots, export and import |
 | Lab | Your own hosts and VLANs, traffic tests, and endpoints: sit at a machine with a terminal (`ssh`, `ping`, `curl`, `nc`, `traceroute`...) or a browser |
 
-Eighteen tickets, from "Marie cannot print" to U-turn NAT and decryption. A ticket is judged by sending traffic through your running config, so any correct solution is accepted.
+Eighteen tickets, from "Marie cannot print" to U-turn NAT and decryption. A ticket is judged by sending traffic through your running config, so any correct solution is accepted. A best practice check then tells you what an auditor would still circle.
+
+**On call.** When the tickets run out, start an incident: one random thing breaks (a route, a tag, an object, a NAT source, a service on a server...), someone complains, and you find it. Every incident is checked before you get it, so it can always be fixed.
 
 The [2025 version](https://koetsuji.github.io/palo-rules-game/legacy/) is still there.
 
@@ -38,7 +40,7 @@ Simplified on purpose: names always resolve, SaaS sites are seen as `ssl`, there
 ```
 npm install
 npm run dev      # local server
-npm test         # engine, tickets, lessons, terminal
+npm test         # engine, tickets, lessons, terminal, incidents
 npm run deploy   # test, build and publish to GitHub Pages
 ```
 

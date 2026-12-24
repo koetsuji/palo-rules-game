@@ -65,14 +65,37 @@ const desc = { k: 'desc', type: 'text', label: 'Description', full: true };
 const where = { h: 'Location', cell: (o) => (o.loc === 'shared' ? 'Shared' : o.loc), low: true };
 export const tagsCell = ({ cfg, vsys }, l) => (l || []).map((t) => <Tag key={t} name={t} color={visible(cfg.tags, vsys).find((x) => x.name === t)?.color} />);
 
+// What hides behind a name, so nobody has to leave the rulebase to find out.
+const HOLDERS = { addr: ['addresses', 'addressGroups', 'edls'], app: ['appGroups', 'appFilters', 'apps'], svc: ['services', 'serviceGroups'], url: ['urlCats'] };
+export function holder(cfg, vsys, kind, name) {
+  for (const coll of HOLDERS[kind] || []) {
+    const item = visible(cfg[coll], vsys).find((o) => o.name === name);
+    if (item) return { coll, item };
+  }
+  return null;
+}
+const inside = (cfg, vsys, { coll, item }) => {
+  if (coll === 'addresses') return item.value;
+  if (coll === 'addressGroups') return groupMembers(cfg, vsys, item).map((m) => `${m} (${visible(cfg.addresses, vsys).find((a) => a.name === m)?.value || 'group'})`).join('\n');
+  if (coll === 'edls' || coll === 'urlCats') return item.entries.join('\n');
+  if (coll === 'services') return `${item.proto}/${item.port}`;
+  if (coll === 'apps') return item.ports.join(', ');
+  if (coll === 'appFilters') return `risk ${item.risks.join(', ') || 'any'}`;
+  return item.members.join('\n');
+};
+const Name = ({ ctx, kind, name }) => {
+  const h = ctx?.open && kind && name !== 'any' && holder(ctx.cfg, ctx.vsys, kind, name);
+  if (!h) return <span>{name}</span>;
+  return <button type="button" class="obj" title={`${inside(ctx.cfg, ctx.vsys, h)}\nClick to open`} onClick={() => ctx.open(h.coll, h.item)}>{name}</button>;
+};
 const AddrIcon = ({ ctx, name }) => {
   if (name === 'any' || !ctx) return null;
   const I = ctx.cfg.addressGroups.some((g) => g.name === name) ? FolderTree : ctx.cfg.edls.some((g) => g.name === name) ? ListPlus : Laptop;
   return <I size={13} />;
 };
-const List = ({ v, neg, ctx }) => (
+const List = ({ v, neg, ctx, kind }) => (
   <span class="stack">
-    {(v || []).slice(0, 4).map((x, i) => <span key={x} class={x === 'any' ? 'muted' : ''}>{<AddrIcon ctx={ctx} name={x} />}{neg && <span class="not">{i ? 'nor ' : 'not '}</span>}{x}</span>)}
+    {(v || []).slice(0, 4).map((x, i) => <span key={x} class={x === 'any' ? 'muted' : ''}>{kind === 'addr' && <AddrIcon ctx={ctx} name={x} />}{neg && <span class="not">{i ? 'nor ' : 'not '}</span>}<Name ctx={ctx} kind={kind} name={x} /></span>)}
     {(v || []).length > 4 && <span class="muted">{v.length - 4} more</span>}
   </span>
 );
@@ -101,16 +124,16 @@ export const SCHEMAS = {
       { h: 'Tags', cell: (r, c) => <span class="row-tags">{tagsCell(c, r.tags)}</span>, low: true },
       { h: 'Type', cell: (r) => r.type, low: true },
       { g: 'Source', h: 'Zone', cell: (r, c) => <Zones ctx={c} v={r.from} /> },
-      { g: 'Source', h: 'Address', cell: (r, c) => <List v={r.src} neg={r.negSrc} ctx={c} /> },
+      { g: 'Source', h: 'Address', cell: (r, c) => <List v={r.src} neg={r.negSrc} ctx={c} kind="addr" /> },
       { g: 'Source', h: 'User', cell: (r) => <List v={r.user} />, low: true },
       { g: 'Destination', h: 'Zone', cell: (r, c) => <Zones ctx={c} v={r.to} /> },
-      { g: 'Destination', h: 'Address', cell: (r, c) => <List v={r.dst} neg={r.negDst} ctx={c} /> },
-      { h: 'Application', cell: (r) => <List v={r.app} /> },
-      { h: 'Service', cell: (r) => <span class="stack"><List v={r.service} />{!r.url.includes('any') && <span class="urls">{r.url.join(', ')}</span>}</span> },
-      { h: 'Action', cell: (r) => <Action value={r.action} /> },
+      { g: 'Destination', h: 'Address', cell: (r, c) => <List v={r.dst} neg={r.negDst} ctx={c} kind="addr" /> },
+      { h: 'Application', cell: (r, c) => <List v={r.app} ctx={c} kind="app" /> },
+      { h: 'Service', cell: (r, c) => <span class="stack"><List v={r.service} ctx={c} kind="svc" />{!r.url.includes('any') && <span class="urls"><List v={r.url} ctx={c} kind="url" /></span>}</span> },
+      { h: 'Action', stick: true, cell: (r) => <Action value={r.action} /> },
       { h: 'Profile', cell: (r) => (r.profile?.mode && r.profile.mode !== 'none' ? <span class="ico-t c-blue" title={profileTitle(r.profile)}><ShieldCheck size={15} /></span> : <span class="muted">none</span>), low: true },
       { h: 'Options', cell: (r) => (r.logEnd || r.logStart ? <span class="ico-t c-teal" title={`Log at session ${[r.logStart && 'start', r.logEnd && 'end'].filter(Boolean).join(' and ')}`}><FileText size={15} /></span> : <span class="muted">none</span>), low: true },
-      { h: 'Hit Count', cell: (r, c) => c.hits[`${c.vsys}/${r.id}`]?.n || <span class="muted">0</span>, num: true },
+      { h: 'Hit Count', cell: (r, c) => c.hits[`${c.vsys}/${r.id}`]?.n || <span class="muted">0</span>, num: true, low: true },
     ],
     make: () => ({ ...secRule('', { from: [], to: [] }), id: uid('s') }),
     check: (r) => ({ from: !r.from.length && 'Pick at least one zone, or type any', to: !r.to.length && 'Pick at least one zone, or type any' }),
@@ -151,8 +174,8 @@ export const SCHEMAS = {
       { h: 'Tags', cell: (r, c) => <span class="row-tags">{tagsCell(c, r.tags)}</span>, low: true },
       { g: 'Original Packet', h: 'Source Zone', cell: (r, c) => <Zones ctx={c} v={r.from} /> },
       { g: 'Original Packet', h: 'Destination Zone', cell: (r, c) => (r.to ? <Zones ctx={c} v={[r.to]} /> : <span class="muted">none</span>) },
-      { g: 'Original Packet', h: 'Source Address', cell: (r, c) => <List v={r.src} ctx={c} /> },
-      { g: 'Original Packet', h: 'Destination Address', cell: (r, c) => <List v={r.dst} ctx={c} /> },
+      { g: 'Original Packet', h: 'Source Address', cell: (r, c) => <List v={r.src} ctx={c} kind="addr" /> },
+      { g: 'Original Packet', h: 'Destination Address', cell: (r, c) => <List v={r.dst} ctx={c} kind="addr" /> },
       { g: 'Original Packet', h: 'Service', cell: (r) => <List v={[r.service]} />, low: true },
       { g: 'Translated Packet', h: 'Source Translation', cell: natSource },
       { g: 'Translated Packet', h: 'Destination Translation', cell: (r) => (r.dType === 'none' ? <span class="muted">none</span> : <span class="stack"><span>{r.dAddr}</span>{r.dPort && <span class="muted">port {r.dPort}</span>}</span>) },

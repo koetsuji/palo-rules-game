@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HostIcon } from '../ui/Trace.jsx';
 import { cx } from '../ui/kit.jsx';
 import { segmentOf, segmentLabel } from '../engine/simulate.js';
-import { useStore, set } from '../store.js';
+import { onCall, useStore, set } from '../store.js';
 
 // Drawn from the running config, so a new VLAN or host shows up after a commit.
 export function Topology() {
   const cfg = useStore((s) => s.running);
   const lab = useStore((s) => s.lab);
-  const last = useStore((s) => s.last);
+  const last = useStore((s) => (onCall(s) ? null : s.last)); // the line would show where it breaks
   const box = useRef();
   const [path, setPath] = useState(null);
 

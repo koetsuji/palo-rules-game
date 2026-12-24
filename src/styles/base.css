@@ -69,6 +69,7 @@ a { color: inherit; }
 .btn.icon { width: 32px; padding: 0; }
 .btn.sm.icon { width: 28px; }
 .link { color: var(--blue); text-decoration: none; text-align: left; }
+.wl p .link, .muted .link { text-decoration: underline; text-underline-offset: 3px; }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .input, .select, .area { width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r); background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--line); }
@@ -150,7 +151,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 
 /* notes, toasts */
 .note { padding: 12px 14px; border-radius: var(--r); background: var(--cb, var(--g1)); color: var(--c, var(--g10)); box-shadow: inset 0 0 0 1px var(--cl, var(--line-soft)); }
-.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); border: 0; background: none; margin: 0; inset: auto 16px 36px auto; padding: 0; overflow: visible; }
-.toast { padding: 12px 14px; border-radius: 8px; background: var(--bg-1); box-shadow: var(--shadow); animation: rise .18s ease-out; }
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); border: 0; background: none; margin: 0; inset: auto auto 72px 50%; transform: translateX(-50%); padding: 0; overflow: visible; }
+.toast { padding: 10px 14px; border-radius: 8px; background: var(--bg-1); box-shadow: var(--shadow); animation: rise .18s ease-out; }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

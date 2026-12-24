@@ -215,3 +215,23 @@ export function exec(input, { cfg, lab, host, now }) {
 }
 
 export const knownNames = (lab) => [...new Set([...lab.hosts.map((h) => h.name), ...lab.hosts.map((h) => h.fqdn).filter(Boolean), '203.0.113.10', '10.10.10.1'])];
+
+// The command a person would type to try this flow, used to suggest something useful.
+export function commandFor(flow) {
+  const { to, app, port } = flow;
+  if (flow.payload === 'eicar') return `curl ${app === 'ssl' ? 'https' : 'http'}://${to}/eicar.com`;
+  switch (app) {
+    case 'ssl': return `curl https://${to}`;
+    case 'web-browsing': return `curl http://${to}`;
+    case 'ssh': return port && port !== 22 ? `ssh -p ${port} ${to}` : `ssh ${to}`;
+    case 'ping': return `ping ${to}`;
+    case 'dns': return `nc -vzu ${to} 53`;
+    case 'ms-ds-smb': return `smbclient //${to}/share`;
+    case 'postgres': return `psql -h ${to}`;
+    case 'hp-jetdirect': return `lpr -H ${to} report.pdf`;
+    case 'ms-rdp': return `mstsc /v:${to}`;
+    case 'snmp': return `nc -vzu ${to} 161`;
+    case 'kerberos': return `nc -vz ${to} 88`;
+    default: return `nc -vz ${to} ${port || 443}`;
+  }
+}

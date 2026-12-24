@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowRight, Globe, Lock, Unlock, RotateCw, ShieldAlert, Terminal as TerminalIcon, Star, AlertTriangle } from 'lucide-react';
 import { Button, Segmented, Select, cx } from '../ui/kit.jsx';
-import { exec, knownNames, parseUrl, prompt, symptom, webFlow, COMMANDS } from '../engine/shell.js';
+import { commandFor, exec, knownNames, parseUrl, prompt, symptom, webFlow, COMMANDS } from '../engine/shell.js';
 import { resolveTarget } from '../engine/simulate.js';
-import { get, editLab, run, set, useStore } from '../store.js';
+import { TICKETS } from '../data/tickets.js';
+import { get, editLab, onCall, openTrace, run, useStore } from '../store.js';
 
 const verdict = (r) => {
   const s = r.sessions[r.sessions.length - 1];
@@ -11,7 +12,10 @@ const verdict = (r) => {
   const rules = r.sessions.filter((x) => x.rule).map((x) => `${x.rule} (${x.vsys})`).join(', then ');
   return r.status === 'denied' ? `Stopped by ${s.rule} in ${s.vsys}` : r.ok ? `Allowed by ${rules}` : r.summary;
 };
-const WhyLink = ({ r }) => <button type="button" class={cx('why', r.ok ? 'ok' : 'no')} onClick={() => set({ trace: r })}>{verdict(r).replace(/\.$/, '')}. <u>See the trip</u></button>;
+function WhyLink({ r }) {
+  const quiet = useStore((s) => onCall(s));
+  return <button type="button" class={cx('why', r.ok ? 'ok' : 'no')} onClick={() => openTrace(r)}>{quiet ? (r.ok ? 'It works' : 'It fails, and that is all a user can tell you') : verdict(r).replace(/\.$/, '')}. <u>See the trip{quiet && ' (counts as a peek)'}</u></button>;
+}
 
 export function Endpoint({ initial }) {
   const lab = useStore((s) => s.lab);
@@ -38,6 +42,13 @@ export function Endpoint({ initial }) {
 /* ---------- terminal ---------- */
 
 const TRY = { 'pc-finance01': ['curl https://saas.example.com', 'lpr -H prn-floor1 report.pdf'], 'adm-jump01': ['ssh file01', 'ssh wiki01'], 'bkp01': ['ssh file01', 'sftp -P 2222 sftp.partner.example'], 'pc-dev01': ['ssh uat01', 'traceroute uat01'], 'mon01': ['ping 10.10.10.1', 'ping dc01'], 'visitor': ['curl https://www.northpier.example', 'nc -vz 203.0.113.10 443'], 'vpn-paul': ['smbclient //file01/share', 'traceroute file01'], 'ci01': ['curl https://github.com', 'curl https://saas.example.com'], 'app01': ['psql -h db01', 'ssh bkp01'], 'wiki01': ['ip route', 'ip addr'] };
+
+// Whatever is on the desk comes first: the open incident, then the open ticket.
+function suggestions(s, host) {
+  const flows = s.incident ? [s.incident.flow] : (TICKETS.find((t) => t.id === s.ticket)?.checks || []).map((c) => c.flow).filter(Boolean);
+  const mine = flows.filter((f) => f.from === host.id).map(commandFor);
+  return [...new Set([...mine, ...(TRY[host.id] || ['ip addr', 'ping dc01'])])].slice(0, 5);
+}
 
 function Terminal({ host }) {
   const lab = useStore((s) => s.lab);
@@ -106,7 +117,7 @@ function Terminal({ host }) {
   return (
     <div class="term" ref={box} onClick={() => !String(getSelection()) && field.current?.focus()}>
       {!rows.length && <p class="dim">{me.name}, {me.ip}. Type help, or start with:</p>}
-      {!rows.length && <div class="try">{(TRY[host.id] || ['ip addr', 'ping dc01']).map((c) => <button type="button" key={c} onClick={() => enter(c)}>{c}</button>)}</div>}
+      {!rows.length && <div class="try">{suggestions(get(), host).map((c) => <button type="button" key={c} onClick={() => enter(c)}>{c}</button>)}</div>}
       {rows.map((r, i) => r.why ? <WhyLink key={i} r={r.why} /> : r.p !== undefined ? <pre key={i}><b class={cx(r.p.includes(host.name) ? '' : 'far')}>{r.p}</b> {r.text}</pre> : <pre key={i} class={r.k}>{r.text}</pre>)}
       {busy ? <pre class="caret">&nbsp;</pre> : (
         <form onSubmit={(e) => { e.preventDefault(); enter(text); }}>
@@ -200,7 +211,7 @@ function Site({ host, u, dec, file, download }) {
       <h3>{files ? 'File depot' : title}</h3>
       <p>{files ? 'Three files to see what your security profiles do.' : text}</p>
       {files && <ul>{[['report.pdf', ''], ['eicar.com', 'eicar'], ['setup.exe', 'exe']].map(([n, p]) => <li key={n}><span>{n}</span><button type="button" onClick={() => download(n, p)}>Download</button></li>)}</ul>}
-      {file && <p class={cx('dl', file.r.ok ? 'ok' : 'no')}>{file.r.ok ? `${file.name} downloaded.` : `${file.name} failed: the connection was reset.`} <button type="button" onClick={() => set({ trace: file.r })}>Why</button></p>}
+      {file && <p class={cx('dl', file.r.ok ? 'ok' : 'no')}>{file.r.ok ? `${file.name} downloaded.` : `${file.name} failed: the connection was reset.`} <button type="button" onClick={() => openTrace(file.r)}>Why</button></p>}
       {u.scheme === 'https' && <p class="cert">Certificate issued by {dec ? `${get().running.hostname}, so the firewall reads this page` : 'Example Public CA'}</p>}
     </div>
   );

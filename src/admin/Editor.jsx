@@ -104,10 +104,10 @@ function FormField({ f, o, ctx, error, set, nest }) {
   const wrap = (el) => <Field label={f.label} hint={f.hint} error={error} full={f.full}>{el}</Field>;
   const box = (el) => <div class={cx('field', f.full && 'full')}>{el}{error && <span class="err">{error}</span>}</div>;
   switch (f.type) {
-    case 'text': return wrap(<Input value={v} onChange={set} bad={!!error} spellcheck={false} autocomplete="off" />);
-    case 'time': return wrap(<Input type="time" value={v} onChange={set} bad={!!error} />);
-    case 'csv': return wrap(<Input value={(v || []).join(', ')} onChange={(x) => set(x.split(',').map((s) => s.trim()).filter(Boolean))} bad={!!error} />);
-    case 'select': return wrap(<Select value={v} onChange={set} options={f.options(ctx, o)} />);
+    case 'text': return wrap(<Input aria-label={f.label} value={v} onChange={set} bad={!!error} spellcheck={false} autocomplete="off" />);
+    case 'time': return wrap(<Input aria-label={f.label} type="time" value={v} onChange={set} bad={!!error} />);
+    case 'csv': return wrap(<Input aria-label={f.label} value={(v || []).join(', ')} onChange={(x) => set(x.split(',').map((s) => s.trim()).filter(Boolean))} bad={!!error} />);
+    case 'select': return wrap(<Select aria-label={f.label} value={v} onChange={set} options={f.options(ctx, o)} />);
     case 'check': return box(<CheckBox label={f.label} value={v} onChange={set} />);
     case 'seg': return box(<><span class="lab">{f.label}</span><div><Segmented label={f.label} value={v} onChange={set} options={f.options(ctx)} /></div></>);
     case 'checks': return box(<><span class="lab">{f.label}</span><div class="checks">{f.options(ctx).map((x) => <CheckBox key={x} label={x} value={(v || []).includes(x)} onChange={(on) => set(on ? [...(v || []), x] : v.filter((y) => y !== x))} />)}</div></>);

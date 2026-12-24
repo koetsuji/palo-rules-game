@@ -45,7 +45,7 @@ export default function Welcome() {
             </div>
             <div class="lv">
               <h2>Network admin</h2>
-              <p>The same request on a real layout: three vsys, zones, objects, NAT, routes, profiles, logs and commit. Eighteen tickets, and machines you can sit at to open a website or SSH to a server.</p>
+              <p>The same request on a real layout: three vsys, zones, objects, NAT, routes, profiles, logs and commit. Eighteen tickets, machines you can sit at, and random incidents when you want more.</p>
               <span class="btn primary lg">{a ? `Continue, ${a} of 18 closed` : 'Start as network admin'}</span>
             </div>
           </a>

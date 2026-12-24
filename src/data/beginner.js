@@ -101,7 +101,8 @@ const lena2news = T('lena', 'news', 'ssl', 'Lena opens the news site', true);
 
 export const LESSONS = [
   {
-    id: 'closed', title: 'Everything starts closed', who: 'Lena, Office',
+    id: 'closed', fix: 'rules',
+    hints: ['Lena is in the Office. The news site is on the Internet. A rule needs both, plus what she uses.', 'Press Add a rule. It already reads: Allow the web from Office to Internet. Send both packets again.'], title: 'Everything starts closed', who: 'Lena, Office',
     story: 'My laptop is new and I cannot open any website. Can you let me out?',
     idea: 'A firewall splits the network into zones, like rooms with doors. Going from one room to another is forbidden until a rule says yes.',
     todo: 'Send the packet once to see it fail. Then add a rule that allows the web from Office to Internet.',
@@ -109,7 +110,8 @@ export const LESSONS = [
     takeaway: 'No rule means no. You open only what somebody asked for: Lena can browse, the visitor still cannot.', term: 'The last line, "everything else is blocked", is called interzone-default.',
   },
   {
-    id: 'answers', title: 'Answers come back alone', who: 'Your predecessor, in a note',
+    id: 'answers', fix: 'rules',
+    hints: ['Read rule 2 aloud. Who starts the conversation in it?', 'Delete rule 2 with the bin. Lena keeps browsing, because answers follow rule 1.'], title: 'Answers come back alone', who: 'Your predecessor, in a note',
     story: 'I added a rule from Internet to Office, because the websites have to answer us, right?',
     idea: 'The firewall remembers every conversation it allowed. The answer belongs to that conversation, so it needs no rule.',
     todo: 'Remove the rule that is not needed, then check that Lena still browses and strangers stay out.',
@@ -119,7 +121,8 @@ export const LESSONS = [
     takeaway: 'A rule is about who starts the conversation. Letting the Internet start conversations with the office is how laptops get taken over.', term: 'This memory is called the session table. It makes the firewall stateful.',
   },
   {
-    id: 'narrow', title: 'Only what is needed', who: 'Security audit',
+    id: 'narrow', fix: 'rules',
+    hints: ['Rule 2 gives visitors two things too many: every place, and every application.', 'In rule 2, change anything to the web, and Anywhere to Internet.'], title: 'Only what is needed', who: 'Security audit',
     story: 'Visitors on the guest Wi-Fi can open our file server. They should only get websites.',
     idea: 'A rule has four parts: from where, to where, using what, and yes or no. The wider each part, the more you give away.',
     todo: 'Change the guest rule so it allows the web to the Internet, and nothing else.',
@@ -128,7 +131,8 @@ export const LESSONS = [
     takeaway: '"Anywhere" includes your own servers. Write rules for what people need, not for what makes the ticket go away.', term: 'This habit is called least privilege.',
   },
   {
-    id: 'order', title: 'The first match wins', who: 'Lena, Office',
+    id: 'order', fix: 'rules',
+    hints: ['The file server is one of the Servers. Which rule does the firewall meet first?', 'Press the up arrow on rule 3, so it sits above the block.'], title: 'The first match wins', who: 'Lena, Office',
     story: 'I was told I have access to the file server. There is even a rule for it. It is still blocked.',
     idea: 'The firewall reads the rules from the top and stops at the first one that fits. Rules below that one are never read.',
     todo: 'Put the precise rule above the general one.',
@@ -137,7 +141,8 @@ export const LESSONS = [
     takeaway: 'Exceptions go on top, broad rules go below. Order matters as much as content.', term: 'When a rule can never match because of one above it, it is shadowed.',
   },
   {
-    id: 'snat', title: 'An address that can get an answer', who: 'Reception',
+    id: 'snat', fix: 'desk',
+    hints: ['The packet reaches the news site. Look at the address it arrives from.', 'At the address desk, tick Guests.'], title: 'An address that can get an answer', who: 'Reception',
     story: 'The guest Wi-Fi is allowed to browse, but pages never load. No error, just waiting.',
     idea: 'Addresses like 10.0.2.30 only exist inside. A website cannot answer them. On the way out the firewall has to replace them with its own public address.',
     todo: 'The rule is fine. Send the packet and watch where it gets lost. Then use the address desk.',
@@ -146,7 +151,8 @@ export const LESSONS = [
     takeaway: 'Allowed is not the same as working. If the question leaves and no answer returns, think about addresses.', term: 'Source NAT. Log entries for this problem say allow, then aged-out.',
   },
   {
-    id: 'dnat', title: 'Open the shop', who: 'Marketing',
+    id: 'dnat', fix: 'desk',
+    hints: ['Nobody answers at the public address. The address desk decides who takes those calls.', 'Forward the public address to Web shop. Then add a rule: Allow the web from Internet to Web shop.'], title: 'Open the shop', who: 'Marketing',
     story: `Our web shop is ready. Customers will call ${PUBLIC}. Nothing answers there yet.`,
     idea: 'The shop has an inside address, 10.0.3.10, that nobody outside can call. The firewall has to take calls for the public address and pass them on.',
     todo: 'Two steps: forward the public address to the web shop, and allow the web from Internet to the web shop only.',
@@ -155,7 +161,8 @@ export const LESSONS = [
     takeaway: 'Forwarding the address does not open the door, and opening the door does not forward the address. You need both.', term: 'Destination NAT, plus a security rule.',
   },
   {
-    id: 'appid', title: 'A port is not an application', who: 'Security audit',
+    id: 'appid', fix: 'rules',
+    hints: ['Both packets use port 443. The rule cannot tell them apart. What can?', 'In rule 1, change anything on port 443 to the web.'], title: 'A port is not an application', who: 'Security audit',
     story: 'Someone in the office uses a file sharing app that hides on port 443, the port of secure websites. The firewall lets it through.',
     idea: 'A port is only a number on the envelope, and any program can write any number. A modern firewall opens the envelope and recognises the application.',
     todo: 'The rule allows anything on port 443. Make it allow the web instead.',
@@ -164,7 +171,8 @@ export const LESSONS = [
     takeaway: 'Allow applications, not port numbers. Then nothing can sneak through by using a well known port.', term: 'App-ID. The setting that ties an application to its usual port is application-default.',
   },
   {
-    id: 'two', title: 'Two firewalls, two decisions', who: 'Lena, Office', world: 'two',
+    id: 'two', fix: 'rules',
+    hints: ['The first firewall says yes. Follow the packet across the link.', 'In the data center firewall, add a rule: Allow the database from the link to Data center.'], title: 'Two firewalls, two decisions', who: 'Lena, Office', world: 'two',
     story: 'I need the stock database. It sits in the data center, behind a second firewall. My side is open, they say.',
     idea: 'Large companies split one box into several firewalls. Each has its own zones and its own rules, and a link connects them. A packet has to convince every firewall on its path.',
     todo: 'Send it and see which firewall refuses. Then add the missing rule there.',

@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  Activity, AppWindow, Boxes, Bug, Cable, CalendarClock, ChevronDown, ChevronRight, Cog, Download, FileLock2, FileText, FileX2, Filter, FlaskConical, FolderCog, FolderTree, Globe, HelpCircle, Laptop, Layers, ListPlus, LogOut, MonitorSmartphone, Network, PlugZap, RotateCcw, Route, Router, Save, ScrollText, Server, Settings2, Shield, ShieldAlert, ShieldCheck, ShieldX, Shuffle, Tags, Ticket as TicketIcon, Undo2, Unlock, Upload, Users,
+  Activity, AppWindow, Boxes, Bug, Cable, CalendarClock, ChevronDown, ChevronRight, Cog, Download, FileLock2, FileText, FileX2, Filter, FlaskConical, FolderCog, FolderTree, Globe, HelpCircle, Laptop, Layers, ListPlus, LogOut, MonitorSmartphone, Network, PlugZap, RotateCcw, Route, Router, Save, ScrollText, Search, ClipboardCheck, Siren, Server, Settings2, Shield, ShieldAlert, ShieldCheck, ShieldX, Shuffle, Tags, Ticket as TicketIcon, Undo2, Unlock, Upload, Users,
 } from 'lucide-react';
 import { Action, Button, Dialog, Field, Input, Logo, Segmented, Select, ThemeButton, Zone, cx } from '../ui/kit.jsx';
 import { Trace } from '../ui/Trace.jsx';
 import { Collection } from './Grid.jsx';
 import { Topology } from './Topology.jsx';
-import { CommitDialog, Sheet, Tester, Tickets } from './Panels.jsx';
+import { CommitDialog, Sheet, Tester, Tickets, Trip } from './Panels.jsx';
 import { Endpoint } from './Endpoint.jsx';
 import { SCHEMAS, zoneColor } from './schema.jsx';
 import { TICKETS } from '../data/tickets.js';
 import { FILTER_FIELDS, parseFilter } from '../engine/filter.js';
-import { ambient, changes, edit, loadConfig, resetLab, revert, saveSnapshot, set, toast, undo, useStore } from '../store.js';
+import { practice } from '../engine/practice.js';
+import { Find } from './Find.jsx';
+import { ambient, changes, edit, go, loadConfig, openTrace, resetLab, revert, saveSnapshot, set, toast, undo, useStore } from '../store.js';
 import '../styles/admin.css';
 
 /* ---------- navigation: same tabs, names and order as the real console ---------- */
@@ -20,7 +22,7 @@ const P = (id, icon, color, label) => ({ id, icon, color, label: label || SCHEMA
 const NAV = [
   { id: 'dashboard', label: 'Dashboard', pages: [] },
   { id: 'monitor', label: 'Monitor', pages: [{ group: 'Logs', icon: ScrollText, color: 'blue', pages: [P('traffic', Activity, 'green', 'Traffic'), P('threat', ShieldAlert, 'red', 'Threat'), P('audit', Settings2, 'blue', 'Configuration')] }] },
-  { id: 'policies', label: 'Policies', vsys: true, pages: [P('security', ShieldCheck, 'red'), P('nat', Shuffle, 'blue'), P('pbf', Route, 'amber'), P('decryption', Unlock, 'amber')] },
+  { id: 'policies', label: 'Policies', vsys: true, pages: [P('security', ShieldCheck, 'red'), P('nat', Shuffle, 'blue'), P('pbf', Route, 'amber'), P('decryption', Unlock, 'amber'), { group: 'Policy Optimizer', icon: ClipboardCheck, color: 'green', pages: [P('practice', ClipboardCheck, 'green', 'Best Practice Check')] }] },
   { id: 'objects', label: 'Objects', vsys: true, pages: [
     P('addresses', Laptop, 'blue'), P('addressGroups', FolderTree, 'amber'), P('apps', AppWindow, 'blue'), P('appGroups', Boxes, 'amber'), P('appFilters', Filter, 'blue'), P('services', Cog, 'amber'), P('serviceGroups', FolderCog, 'amber'), P('tags', Tags, 'blue'), P('edls', ListPlus, 'green'),
     { group: 'Custom Objects', icon: Shield, color: 'blue', pages: [P('urlCats', Globe, 'green')] },
@@ -32,8 +34,8 @@ const NAV = [
   { id: 'lab', label: 'Lab', pages: [P('endpoints', MonitorSmartphone, 'green', 'Endpoints'), P('hosts', Laptop, 'blue'), P('vlans', Network, 'amber'), P('test', FlaskConical, 'blue', 'Traffic Test')] },
 ];
 const flat = (l) => l.flatMap((p) => p.pages || [p]);
-const NO_VSYS = ['vrs', 'mgmtProfiles'];
-const INTRO = { traffic: 'One line per session and per vsys. Click a value to filter on it, click the time to open the entry.', threat: 'What the security profiles saw. Empty means nothing was inspected, not that nothing happened.', audit: 'Everything you changed, latest first.', endpoints: 'Sit down at any machine and try it for real.', test: 'Send one session through the firewall and read every decision it takes.', operations: 'Loading fills the candidate config, you still have to commit.', setup: 'General settings of the box.' };
+const NO_VSYS = ['vrs', 'mgmtProfiles', 'practice'];
+const INTRO = { practice: 'Things that work and that an auditor would still circle in red.', traffic: 'One line per session and per vsys. Click a value to filter on it, click the time to open the entry.', threat: 'What the security profiles saw. Empty means nothing was inspected, not that nothing happened.', audit: 'Everything you changed, latest first.', endpoints: 'Sit down at any machine and try it for real.', test: 'Send one session through the firewall and read every decision it takes.', operations: 'Loading fills the candidate config, you still have to commit.', setup: 'General settings of the box.' };
 
 const filled = (s, id) => {
   const c = SCHEMAS[id];
@@ -79,6 +81,17 @@ export default function Admin({ path }) {
   const main = useRef();
   useEffect(() => { document.title = `${pages.find((p) => p.id === page)?.label || tab.label}, Palo Rules`; if (main.current) main.current.scrollTop = 0; }, [tab.id, page]);
 
+  useEffect(() => {
+    const k = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        set({ find: true });
+      }
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+
   const link = (t, p) => `#/admin/${t}${p ? `/${p}` : ''}`;
   const open = TICKETS.length - Object.keys(s.solved).length;
   const showVsys = tab.vsys && !NO_VSYS.includes(page);
@@ -93,43 +106,45 @@ export default function Admin({ path }) {
         </nav>
         <div class="top-act">
           <Button icon={Activity} onClick={() => set({ tester: s.tester ? null : {} })}><span class="hide-s">Test traffic</span></Button>
-          <Button icon={TicketIcon} aria-pressed={s.panel} class={s.panel ? 'on' : ''} onClick={() => set({ panel: !s.panel })}><span class="hide-s">Tickets</span><span class="cnt">{open}</span></Button>
+          <Button icon={s.incident && !s.incident.closed ? Siren : TicketIcon} aria-pressed={s.panel} class={cx(s.panel && 'on', s.incident && !s.incident.closed && 'alarm')} onClick={() => set({ panel: !s.panel })}><span class="hide-s">{s.incident && !s.incident.closed ? 'Incident' : 'Tickets'}</span>{!(s.incident && !s.incident.closed) && <span class="cnt">{open}</span>}</Button>
           <Button icon={Download} class={cx('commit-b', n > 0 && 'hot')} disabled={!n} onClick={() => setCommitting(true)}>Commit{n > 0 && <span class="cnt">{n}</span>}</Button>
           <Button kind="ghost" icon={Undo2} disabled={!s.undo.length} onClick={undo} aria-label="Undo the last change" title="Undo the last change" />
+          <Button kind="ghost" icon={Search} onClick={() => set({ find: true })} aria-label="Global Find" title="Global Find (Ctrl K)" />
         </div>
       </header>
 
-      <div class="ctx">
+      <section class="ctx" aria-label="Context">
         {showVsys && <label class="vsel"><span>Virtual System</span><Select value={s.vsys} onChange={(vsys) => set({ vsys })} options={s.candidate.vsys.map((v) => ({ value: v.id, label: `${v.name} (${v.id})` }))} /></label>}
         {pages.length > 0 && <Select class="select side-s" aria-label={`${tab.label} pages`} value={page} onChange={(p) => (location.hash = link(tab.id, p))} options={pages.map((p) => ({ value: p.id, label: p.label }))} />}
         <span class="ctx-t">{tab.id === 'dashboard' ? 'Click a machine to sit down at it. The line on the map shows your last test.' : SCHEMAS[page]?.intro || INTRO[page]}</span>
         <ThemeButton store="palo.theme.admin" />
         <Button kind="ghost" icon={HelpCircle} aria-label="How this lab works" title="How this lab works" onClick={() => set({ seenIntro: false })} />
-      </div>
+      </section>
 
       <div class={cx('work', !tab.pages.length && 'no-side', s.panel && 'with-panel')}>
         {tab.pages.length > 0 && <Tree tab={tab} page={page} link={link} />}
         <main ref={main} class={SCHEMAS[page] ? 'flush' : ''}>
-          {tab.id === 'dashboard' ? <Dashboard /> : SCHEMAS[page] ? <Collection key={page} coll={page} /> : page === 'traffic' ? <TrafficLog /> : page === 'threat' ? <ThreatLog /> : page === 'audit' ? <Audit /> : page === 'setup' ? <Setup /> : page === 'operations' ? <Operations /> : page === 'endpoints' ? (
+          {tab.id === 'dashboard' ? <Dashboard /> : SCHEMAS[page] ? <Collection key={page} coll={page} /> : page === 'traffic' ? <TrafficLog /> : page === 'threat' ? <ThreatLog /> : page === 'audit' ? <Audit /> : page === 'practice' ? <Practice /> : page === 'setup' ? <Setup /> : page === 'operations' ? <Operations /> : page === 'endpoints' ? (
             <section class="page"><h1 class="vh">Endpoints</h1><div class="card pad"><Endpoint /></div></section>
           ) : page === 'test' ? (
             <section class="page"><h1 class="vh">Traffic Test</h1><div class="card pad"><Tester /></div></section>
           ) : null}
         </main>
-        {s.panel && <Sheet title="Tickets" onClose={() => set({ panel: false })}><Tickets onTrace={(trace) => set({ trace })} /></Sheet>}
+        {s.panel && <Sheet title={s.incident ? 'Incident' : 'Tickets'} onClose={() => set({ panel: false })}><Tickets onTrace={(trace) => set({ trace })} /></Sheet>}
       </div>
 
       <footer class="status">
         <span>admin</span><a href="#/">Change level</a><a href={`${import.meta.env.BASE_URL}legacy/`}>2025 version</a>
         <span class="grow">Last commit: {last ? ago(last.time) : 'never'}</span>
-        <a href={link('monitor', 'audit')}>Tasks</a><span>Training lab, simulated traffic only</span>
+        <a href={link('monitor', 'audit')}>Change log</a><span>Training lab, simulated traffic only</span>
       </footer>
 
       {s.tester && <div class="over-sheet"><Sheet wide title="Test traffic" onClose={() => set({ tester: null })}><TestSheet key={s.tester.how} initial={s.tester} /></Sheet></div>}
       {committing && <CommitDialog onClose={() => setCommitting(false)} />}
-      {s.trace && <Dialog title="What happened" onClose={() => set({ trace: null })}><Trace r={s.trace} cfg={s.running} /></Dialog>}
+      {s.trace && <Dialog title="What happened" onClose={() => set({ trace: null })}><Trace r={s.trace} cfg={s.running} open={go} /></Dialog>}
+      {s.find && <Find />}
       {!s.seenIntro && <Intro />}
-      <div class="toasts" role="status">{s.toasts.map((t) => <div class="toast" key={t.id}>{t.text}</div>)}</div>
+      <div class="toasts" role="status">{s.toasts.map((t) => <div class="toast" key={t.id}>{t.text}{t.action && <button type="button" class="link" onClick={() => { t.action.run(); set({ toasts: [] }); }}>{t.action.label}</button>}</div>)}</div>
     </div>
   );
 }
@@ -156,7 +171,7 @@ function Intro() {
           <div><dt>Commit</dt><dd>Nothing touches traffic until you commit. Read the warnings, some of them close tickets.</dd></div>
           <div><dt>Test</dt><dd>Sit at any machine: open a website, SSH to a server. Then see which rule decided, or where the reply got lost.</dd></div>
         </dl>
-        <p class="muted">Your work is saved in this browser. You can reset the lab in Device, Operations.</p>
+        <p class="muted">Click any object name in a rule to see what is inside. Ctrl K searches everything. Your work is saved in this browser, and Device, Operations resets it.</p>
       </div>
     </Dialog>
   );
@@ -172,7 +187,7 @@ function Dashboard() {
   const facts = [
     ['Hostname', s.running.hostname], ['Virtual systems', s.running.vsys.map((v) => v.name).join(', ')],
     ['Security rules', s.running.vsys.reduce((n, v) => n + s.running.security[v.id].length, 0)], ['NAT rules', s.running.vsys.reduce((n, v) => n + s.running.nat[v.id].length, 0)],
-    ['Layer 3 interfaces', s.running.interfaces.filter((i) => i.ip).length], ['Last commit', last ? ago(last.time) : 'Factory state'],
+    ['Best practice', <a class="link" href="#/admin/policies/practice">{practice(s.running).filter((f) => f.sev !== 'low').length} findings</a>], ['Last commit', last ? ago(last.time) : 'Factory state'],
   ];
   return (
     <section class="page">
@@ -183,7 +198,7 @@ function Dashboard() {
           <h2>Sessions that failed</h2>
           <ul class="mini">
             {drops.map((l) => (
-              <li key={l.id}><button type="button" onClick={() => set({ trace: { ...l.trace, logs: [] } })}>
+              <li key={l.id}><button type="button" onClick={() => openTrace({ ...l.trace, logs: [] })}>
                 <span class="mono">{l.src}</span><span class="mono">{l.dst}:{l.dport}</span><span>{l.action === 'allow' ? <span class="act warn">{l.end}</span> : <Action value={l.action} />}</span>
               </button></li>
             ))}
@@ -193,6 +208,7 @@ function Dashboard() {
         <div class="card">
           <h2>Next tickets</h2>
           <ul class="mini one">
+            {s.incident && !s.incident.closed && <li><button type="button" onClick={() => set({ panel: true })}><span class="act no">{s.incident.text}</span><span class="muted">now</span></button></li>}
             {next.map((t) => <li key={t.id}><button type="button" onClick={() => set({ panel: true, ticket: t.id })}><span>{t.title}</span><span class="muted">{t.id}</span></button></li>)}
             {!next.length && <li class="empty">All closed.</li>}
           </ul>
@@ -210,7 +226,32 @@ const ago = (t) => {
   const m = Math.round((Date.now() - t) / 60000);
   return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString();
 };
-const clockOf = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const clockOf = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+/* ---------- best practice ---------- */
+
+const SEV = { high: ['red', 'High'], medium: ['amber', 'Medium'], low: ['gray', 'Low'] };
+function Practice() {
+  const cfg = useStore((s) => s.candidate);
+  const list = useMemo(() => practice(cfg), [cfg]);
+  const n = (k) => list.filter((f) => f.sev === k).length;
+  return (
+    <section class="page">
+      <h1 class="vh">Best Practice Check</h1>
+      <p class="bp-sum">{list.length ? <>{Object.keys(SEV).map((k) => <span key={k} class={`c-${SEV[k][0]}`}><b>{n(k)}</b> {SEV[k][1].toLowerCase()}</span>)}<span class="muted">on the candidate config, updated as you edit</span></> : 'Nothing to report. An auditor would be bored here.'}</p>
+      {list.length > 0 && <div class="grid-box"><div class="scroll-x"><table class="grid bp">
+        <thead><tr><th>Severity</th><th>Where</th><th>Finding</th><th>Why it matters</th></tr></thead>
+        <tbody>{list.map((f) => (
+          <tr key={f.key}>
+            <td data-h="Severity"><span class={`zone c-${SEV[f.sev][0]}`}>{SEV[f.sev][1]}</span></td>
+            <td class="name"><button type="button" class="link" onClick={() => go(f)}>{f.name}</button>{f.vsys && <span class="muted"> {f.vsys}</span>}</td>
+            <td data-h="Finding">{f.title}</td><td data-h="Why it matters">{f.why}</td>
+          </tr>
+        ))}</tbody>
+      </table></div></div>}
+    </section>
+  );
+}
 
 /* ---------- monitor ---------- */
 
@@ -231,6 +272,7 @@ function TrafficLog() {
         {q && <Button onClick={() => setQ('')}>Clear</Button>}
         <Button onClick={ambient}>Generate office traffic</Button>
       </div>
+      <div class="quick"><span class="muted">Quick filters</span>{[['Blocked', '( action neq allow )'], ['No reply', '( session_end_reason eq aged-out ) and ( proto eq tcp )'], ['To the Internet', '( zone.dst eq Untrust )'], ['Between vsys', '( zone eq Interco_Vsys )']].map(([l, v]) => <button type="button" key={l} aria-pressed={q === v} onClick={() => setQ(q === v ? '' : v)}>{l}</button>)}</div>
       {f.error && <p class="act no">{f.error}. Fields: {FILTER_FIELDS.join(', ')}.</p>}
       <div class="grid-box">
         <div class="scroll-x">
@@ -271,7 +313,7 @@ function LogDetail({ l, cfg, onClose }) {
     <Dialog title={`${l.vsys}, session ${l.id}`} onClose={onClose}>
       <dl class="facts two">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <h3 class="gap">The whole trip</h3>
-      <Trace r={l.trace} cfg={cfg} />
+      <Trip r={l.trace} cfg={cfg} />
     </Dialog>
   );
 }

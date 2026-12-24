@@ -21,6 +21,7 @@
 .lv h2 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.04em; }
 .lv p { font-size: 16px; line-height: 25px; color: var(--g9); margin-bottom: 14px; }
 .lv .btn { margin-top: auto; }
+.wl footer .link { color: var(--g10); }
 .wl footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 20px 0 28px; border-top: 1px solid var(--line-soft); color: var(--g9); }
 @media (max-width: 860px) {
   .wl { padding: 0 16px; }

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Check, X, Minus, Laptop, Server, Globe, Printer, Smartphone, Undo2 } from 'lucide-react';
-import { Button, Zone, cx } from './kit.jsx';
+import { Zone, cx } from './kit.jsx';
 
 export const HostIcon = ({ host, size = 16 }) => {
   const I = !host ? Server : host.internet ? Globe : { pc: Laptop, phone: Smartphone, printer: Printer }[host.kind] || Server;
@@ -56,23 +56,29 @@ export function PathStrip({ r, cfg }) {
   );
 }
 
-export function Steps({ r }) {
+// Which screen holds the thing that decided this step.
+const SCREEN = { policy: ['security', 'Open this rule'], nat: ['nat', 'Open this NAT rule'], route: ['vrs', 'Open the virtual router'], ingress: ['interfaces', 'Open the interface'] };
+
+export function Steps({ r, open }) {
   return (
     <ol class="steps">
-      {r.steps.map((s, i) => <Step key={i} s={s} />)}
+      {r.steps.map((s, i) => <Step key={i} s={s} open={open} />)}
     </ol>
   );
 }
 
-function Step({ s }) {
+function Step({ s, open: jump }) {
   const [open, setOpen] = useState(s.ok === false && !!s.evals);
   const I = s.ok === false ? X : s.ok === null ? Minus : Check;
+  const hit = s.evals?.find((e) => e.match);
+  const name = { policy: hit?.name, nat: s.natRule, route: s.vr, ingress: s.iface }[s.stage];
+  const to = jump && s.vsys && name && SCREEN[s.stage];
   return (
     <li class={cx('step', s.ok === false ? 'no' : s.ok === null ? 'warn' : 'ok')}>
       <span class="si"><I size={13} /></span>
       <div>
         <p class="st">{s.title}{s.vsys && <span class="muted"> in {s.vsys}</span>}</p>
-        <p class="sd">{s.detail}</p>
+        <p class="sd">{s.detail}{to && <> <button type="button" class="link" onClick={() => jump({ page: to[0], vsys: s.vsys, name })}>{to[1]}</button></>}</p>
         {s.evals?.length > 0 && (
           <>
             <button type="button" class="link" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} the {s.evals.length} {s.evals.length === 1 ? 'rule' : 'rules'} it checked</button>
@@ -90,12 +96,12 @@ function Step({ s }) {
   );
 }
 
-export function Trace({ r, cfg }) {
+export function Trace({ r, cfg, open }) {
   return (
     <div class="trace">
       <Verdict r={r} />
       <PathStrip r={r} cfg={cfg} />
-      <Steps r={r} />
+      <Steps r={r} open={open} />
     </div>
   );
 }

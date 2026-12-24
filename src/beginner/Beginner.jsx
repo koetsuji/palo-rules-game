@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Lock, Mail, Pause, Play, Plus, RotateCcw, Trash2, X, DoorOpen, Signpost, ListChecks, Stamp } from 'lucide-react';
-import { Button, CheckBox, Logo, Select, ThemeButton, Zone, cx } from '../ui/kit.jsx';
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Lock, Mail, Pause, Play, Plus, RotateCcw, Trash2, X, DoorOpen, Signpost, ListChecks, Stamp, Lightbulb, ArrowRight } from 'lucide-react';
+import { Button, CheckBox, Logo, Select, ThemeButton, cx } from '../ui/kit.jsx';
 import { HostIcon } from '../ui/Trace.jsx';
 import { APPS, FREE, LESSONS, PUBLIC, WORLDS, compile, labFor, startState, story } from '../data/beginner.js';
 import { simulate } from '../engine/simulate.js';
@@ -14,6 +14,11 @@ const load = () => {
     return {};
   }
 };
+const store = (patch) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...load(), ...patch }));
+  } catch { /* progress stays for this visit */ }
+};
 const ALL = [...LESSONS, FREE];
 let rid = 0;
 
@@ -23,12 +28,11 @@ export default function Beginner({ path }) {
   const [first] = useState(() => Math.max(0, LESSONS.findIndex((l) => !done[l.id]))); // fixed on arrival
   const at = start >= 0 ? start : first;
   const lesson = ALL[at];
-  useEffect(() => { document.title = `${lesson.title}, Palo Rules`; scrollTo(0, 0); }, [lesson.id]);
+  const recap = path[0] === 'recap';
+  useEffect(() => { document.title = `${recap ? 'Recap' : lesson.title}, Palo Rules`; scrollTo(0, 0); }, [lesson.id, recap]);
   const finish = (id) => setDone((d) => {
     const n = { ...d, [id]: true };
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ done: n }));
-    } catch { /* progress stays for this visit */ }
+    store({ done: n });
     return n;
   });
   return (
@@ -37,14 +41,36 @@ export default function Beginner({ path }) {
         <a class="brand" href="#/" aria-label="Palo Rules, back to the start"><Logo /><span>Palo Rules</span></a>
         <nav aria-label="Lessons">
           {LESSONS.map((l, i) => (
-            <a key={l.id} href={`#/beginner/${l.id}`} class={cx(done[l.id] && 'done')} aria-current={l.id === lesson.id ? 'step' : undefined} title={l.title} aria-label={`Lesson ${i + 1}, ${l.title}${done[l.id] ? ', done' : ''}`}>{done[l.id] && l.id !== lesson.id ? <Check size={14} /> : i + 1}</a>
+            <a key={l.id} href={`#/beginner/${l.id}`} class={cx(done[l.id] && 'done')} aria-current={!recap && l.id === lesson.id ? 'step' : undefined} title={l.title} aria-label={`Lesson ${i + 1}, ${l.title}${done[l.id] ? ', done' : ''}`}>{done[l.id] && (recap || l.id !== lesson.id) ? <Check size={14} /> : i + 1}</a>
           ))}
-          <a href="#/beginner/free" class="free" aria-current={lesson.free ? 'step' : undefined}>Free play</a>
+          <a href="#/beginner/free" class="free" aria-current={!recap && lesson.free ? 'step' : undefined}>Free play</a>
+          <a href="#/beginner/recap" class="free" aria-current={recap ? 'step' : undefined}>Recap</a>
         </nav>
         <div class="bg-act"><a class="btn ghost hide-m" href="#/admin/dashboard">Network admin level</a><ThemeButton /></div>
       </header>
-      <Lesson key={lesson.id} lesson={lesson} index={at} onDone={() => finish(lesson.id)} />
+      {recap ? <Recap done={done} /> : <Lesson key={lesson.id} lesson={lesson} index={at} onDone={() => finish(lesson.id)} />}
     </div>
+  );
+}
+
+/* what you learned, in both languages */
+function Recap({ done }) {
+  const g = load().guess || { right: 0, total: 0 };
+  const n = LESSONS.filter((l) => done[l.id]).length;
+  return (
+    <main class="recap">
+      <h1>{n === LESSONS.length ? 'What you know now' : 'What you know so far'}</h1>
+      <p class="muted">{n} of {LESSONS.length} tickets closed{g.total > 0 && `, ${g.right} of ${g.total} guesses right`}. The line with the blue mark is how a network admin says it.</p>
+      <ol>
+        {LESSONS.map((l, i) => (
+          <li key={l.id} class={cx('box', !done[l.id] && 'todo-l')}>
+            <h2>{i + 1}. {l.title}</h2>
+            {done[l.id] ? <><p>{l.takeaway}</p><p class="term">{l.term}</p></> : <a class="btn" href={`#/beginner/${l.id}`}>Open this ticket</a>}
+          </li>
+        ))}
+      </ol>
+      <div class="win-act"><a class="btn primary" href="#/admin/dashboard">Try the network admin level</a><a class="btn" href="#/beginner/free">Free play</a></div>
+    </main>
   );
 }
 
@@ -70,9 +96,25 @@ function Lesson({ lesson, index, onDone }) {
     setPlaying(false);
   };
   const stageRef = useRef();
+  const [clue, setClue] = useState(0);
+  const [nudge, setNudge] = useState(0);
+  const [side, setSide] = useState('from'); // free play: which end the next click on the map sets
+  const showFix = () => {
+    setNudge((x) => x + 1);
+    setTimeout(() => document.querySelector('.nudge')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30);
+  };
+  const pickHost = (id) => {
+    setFree((f) => (side === 'from' ? { ...f, from: id } : { ...f, to: id }));
+    setSide(side === 'from' ? 'to' : 'from');
+    setTrip(null);
+  };
 
   const send = (k, t, guess) => {
     const res = simulate(cfg, labFor(world), t.flow);
+    if (guess !== undefined) {
+      const g = load().guess || { right: 0, total: 0 };
+      store({ guess: { right: g.right + (guess === res.ok ? 1 : 0), total: g.total + 1 } });
+    }
     setTrip({ k, t, guess, res, steps: story(res, state, world) });
     setI(0);
     setPlaying(true);
@@ -87,9 +129,22 @@ function Lesson({ lesson, index, onDone }) {
       return;
     }
     const step = trip.steps[i];
-    const t = setTimeout(() => setI((n) => n + 1), step.read ? 2600 : 1700);
+    const words = `${step.title} ${step.text}`.length + (step.read?.length || 0) * 30;
+    const t = setTimeout(() => setI((n) => n + 1), 900 + words * 17); // long enough to read it
     return () => clearTimeout(t);
   }, [playing, i, trip]);
+
+  useEffect(() => {
+    if (!trip) return undefined;
+    const k = (e) => {
+      if (/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      setPlaying(false);
+      setI((n) => Math.max(0, Math.min(trip.steps.length - 1, n + (e.key === 'ArrowRight' ? 1 : -1))));
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [trip]);
 
   useEffect(() => {
     if (last && !lesson.free) setResults((r) => ({ ...r, [trip.k]: trip.res.ok }));
@@ -109,14 +164,20 @@ function Lesson({ lesson, index, onDone }) {
           <blockquote>{lesson.story}{lesson.who && <cite>{lesson.who}</cite>}</blockquote>
           {lesson.idea && <details open={typeof innerWidth === 'number' && innerWidth > 900}><summary>The idea</summary><p>{lesson.idea}</p></details>}
           {lesson.todo && <p class="todo">{lesson.todo}</p>}
+          {lesson.hints && !solved && (
+            <div class="stuck">
+              {lesson.hints.slice(0, clue).map((h) => <p key={h}>{h}</p>)}
+              {clue < lesson.hints.length && <button type="button" class="link" onClick={() => setClue(clue + 1)}><Lightbulb size={14} />{clue ? 'Tell me exactly what to do' : 'I am stuck'}</button>}
+            </div>
+          )}
         </div>
 
         {W.walls.map((w) => (
-          <Rules key={w.id} wall={w} world={world} list={state.rules[w.id] || []} cur={cur?.wall === w.id ? cur : null} change={(fn) => change((s) => fn(s.rules[w.id] ??= []))} title={W.walls.length > 1 ? `Rules of the ${w.name.toLowerCase()}` : 'Rules, read from the top'} />
+          <Rules key={w.id} cfg={cfg} nudge={lesson.fix === 'rules' && nudge && (w.id === W.walls[W.walls.length - 1].id) ? nudge : 0} wall={w} world={world} list={state.rules[w.id] || []} cur={cur?.wall === w.id ? cur : null} change={(fn) => change((s) => fn(s.rules[w.id] ??= []))} title={W.walls.length > 1 ? `Rules of the ${w.name.toLowerCase()}` : 'Rules, read from the top'} />
         ))}
 
         {lesson.nat && (
-          <div class={cx('box desk', cur?.nat && 'lit')}>
+          <div key={`desk${lesson.fix === 'desk' ? nudge : 0}`} class={cx('box desk', cur?.nat && 'lit', lesson.fix === 'desk' && nudge > 0 && 'nudge')}>
             <h2>Address desk</h2>
             <p class="muted">Going out: replace the sender with the public address of the firewall for</p>
             <div class="desk-out">{Object.keys(state.nat.hide).map((z) => <CheckBox key={z} label={z} value={state.nat.hide[z]} onChange={(v) => change((s) => { s.nat.hide[z] = v; })} />)}</div>
@@ -124,7 +185,7 @@ function Lesson({ lesson, index, onDone }) {
               <Select value={state.nat.publish} onChange={(v) => change((s) => { s.nat.publish = v; })} options={[{ value: '', label: 'nobody' }, { value: 'shop', label: 'Web shop' }, { value: 'files', label: 'File server' }]} /></label>
           </div>
         )}
-        <button type="button" class="again" onClick={() => { setState(startState(lesson)); setResults({}); setTrip(null); setGuesses({}); }}><RotateCcw size={14} />Start this one over</button>
+        <button type="button" class="again" onClick={() => { setState(startState(lesson)); setResults({}); setTrip(null); setGuesses({}); setClue(0); setNudge(0); }}><RotateCcw size={14} />Start this one over</button>
       </section>
 
       <section class="bg-right" ref={stageRef}>
@@ -143,7 +204,7 @@ function Lesson({ lesson, index, onDone }) {
           ))}
         </div>
 
-        <Map world={world} cur={cur} trip={trip} nat={state.nat} showNat={lesson.nat} />
+        <Map world={world} cur={cur} trip={trip} nat={state.nat} showNat={lesson.nat} pick={lesson.free ? { ...free, on: pickHost, side } : null} />
 
         {trip ? (
           <div class="box player">
@@ -161,14 +222,14 @@ function Lesson({ lesson, index, onDone }) {
             {last && (
               <div class={cx('end', trip.res.ok ? 'ok' : 'no')}>
                 <span class="end-i">{trip.res.ok ? <Check size={16} /> : <X size={16} />}</span>
-                <p><b>{trip.res.ok ? 'It got through.' : trip.res.status === 'reset' ? 'It arrived and was refused.' : 'It did not get through.'}</b>{!lesson.free && <> {trip.guess !== undefined && (trip.guess === trip.res.ok ? 'You guessed right. ' : 'Not what you guessed, step back to see why. ')}{fits ? 'This is what the ticket wants.' : trip.res.ok ? 'The ticket wants this stopped.' : 'The ticket wants this to work.'}</>}</p>
+                <p><b>{trip.res.ok ? 'It got through.' : trip.res.status === 'reset' ? 'It arrived and was refused.' : 'It did not get through.'}</b>{!lesson.free && <> {trip.guess !== undefined && (trip.guess === trip.res.ok ? 'You guessed right. ' : 'Not what you guessed, step back to see why. ')}{fits ? 'This is what the ticket wants.' : trip.res.ok ? 'The ticket wants this stopped.' : 'The ticket wants this to work.'}{!fits && <> <button type="button" class="link" onClick={showFix}>Show me where to fix it</button></>}</>}</p>
               </div>
             )}
             </div>
             <Screen res={trip.res} done={last} />
             </div>
           </div>
-        ) : !solved && <div class="box player wait"><p class="muted">{lesson.free ? 'Pick two machines and press Send.' : 'Make a guess above and the packet leaves. You will see every question the firewall asks.'}</p></div>}
+        ) : !solved && <div class="box player wait"><p class="muted">{lesson.free ? side === 'from' ? 'Click on the map who talks, then who they talk to. Or use the line above.' : 'Now click who they talk to.' : 'Make a guess above and the packet leaves. You will see every question the firewall asks.'}</p></div>}
 
         {solved && (!trip || last) && (
           <div class="box win">
@@ -177,7 +238,7 @@ function Lesson({ lesson, index, onDone }) {
             <p class="muted">On a real firewall: {lesson.term}</p>
             <div class="win-act">
               {next && !next.free && <a class="btn primary" href={`#/beginner/${next.id}`}>Next: {next.title}</a>}
-              {(!next || next.free) && <><a class="btn primary" href="#/admin/dashboard">Try the network admin level</a><a class="btn" href="#/beginner/free">Free play</a></>}
+              {(!next || next.free) && <><a class="btn primary" href="#/beginner/recap">See everything you learned</a><a class="btn" href="#/admin/dashboard">Try the network admin level</a></>}
             </div>
           </div>
         )}
@@ -219,39 +280,74 @@ function TestRow({ t, result, busy, guess, onSend }) {
   );
 }
 
-function Rules({ wall, world, list, cur, change, title }) {
+// A word in the sentence that opens a list. The real select sits on top, invisible, so every browser and
+// screen reader treats it as a normal one while the text keeps its own width.
+function Word({ label, value, onChange, options, color }) {
+  const cur = options.find((o) => o.value === value);
+  return (
+    <span class={cx('word', color && `c-${color}`)}>
+      <span aria-hidden="true">{cur?.label || value}</span>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+    </span>
+  );
+}
+
+function Rules({ wall, world, list, cur, change, title, cfg, nudge }) {
   const W = WORLDS[world];
+  const zone = (z) => (z === 'Link' ? 'the link' : z);
   const from = [...wall.zones, ...(world === 'one' ? ['Anywhere'] : [])];
   const hosts = world === 'one' ? { Servers: ['shop', 'files'] } : { Link: ['db'], 'Data center': ['db'] };
-  const to = from.flatMap((z) => [{ value: z, label: z === 'Link' ? 'the link' : z }, ...(hosts[z] || []).map((x) => ({ value: `${z}/${x}`, label: `${W.hosts.find((y) => y.id === x).name}` }))]);
+  const to = from.flatMap((z) => [{ value: z, label: zone(z) }, ...(hosts[z] || []).map((x) => ({ value: `${z}/${x}`, label: `${W.hosts.find((y) => y.id === x).name}` }))]);
   const apps = Object.entries(APPS).filter(([k]) => (world === 'one' ? k !== 'db' : !['p443', 'files'].includes(k)));
+  const color = (z) => W.zones[z.split('/')[0]] || 'gray';
   const up = (i, p) => change((l) => Object.assign(l[i], p));
   const move = (i, d) => change((l) => l.splice(i + d, 0, l.splice(i, 1)[0]));
   const seen = cur?.read?.map((r) => r.id) || [];
   return (
-    <div class="box rules-b">
+    <div key={nudge} class={cx('box rules-b', nudge > 0 && 'nudge')}>
       <h2>{title}</h2>
       <ol>
         {list.map((r, i) => (
           <li key={r.id} class={cx('rule', cur && (cur.hit === r.id ? 'hit' : seen.includes(r.id) ? 'skip' : 'unread'))}>
             <span class="rn">{i + 1}</span>
-            <div class="rs">
-              <Select aria-label="Decision" value={r.action} onChange={(action) => up(i, { action })} options={[{ value: 'allow', label: 'Allow' }, { value: 'deny', label: 'Block' }]} style={{ color: `var(--${r.action === 'allow' ? 'green' : 'red'})`, fontWeight: 600 }} />
-              <Select aria-label="What" value={r.app} onChange={(app) => up(i, { app })} options={apps.map(([value, a]) => ({ value, label: a.label }))} />
-              <label><span>from</span><Select value={r.from} onChange={(f) => up(i, { from: f })} options={from.map((z) => ({ value: z, label: z === 'Link' ? 'the link' : z }))} /></label>
-              <label><span>to</span><Select value={r.to} onChange={(x) => up(i, { to: x })} options={to} /></label>
-            </div>
+            <p class="rs">
+              <Word label="Decision" value={r.action} color={r.action === 'allow' ? 'green' : 'red'} onChange={(action) => up(i, { action })} options={[{ value: 'allow', label: 'Allow' }, { value: 'deny', label: 'Block' }]} />{' '}
+              <Word label="What" value={r.app} onChange={(app) => up(i, { app })} options={apps.map(([value, a]) => ({ value, label: a.label }))} />{' from '}
+              <Word label="From" value={r.from} color={color(r.from)} onChange={(f) => up(i, { from: f })} options={from.map((z) => ({ value: z, label: zone(z) }))} />{' to '}
+              <Word label="To" value={r.to} color={color(r.to)} onChange={(x) => up(i, { to: x })} options={to} />
+            </p>
             <div class="ra">
-              <button type="button" aria-label="Move up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={15} /></button>
-              <button type="button" aria-label="Move down" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown size={15} /></button>
-              <button type="button" aria-label="Delete rule" onClick={() => change((l) => l.splice(i, 1))}><Trash2 size={15} /></button>
+              {list.length > 1 && <><button type="button" aria-label="Move up" title="Move up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={15} /></button>
+                <button type="button" aria-label="Move down" title="Move down" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown size={15} /></button></>}
+              <button type="button" aria-label="Delete rule" title="Delete" onClick={() => change((l) => l.splice(i, 1))}><Trash2 size={15} /></button>
             </div>
           </li>
         ))}
         <li class={cx('rule base', cur?.hit === 'default' && 'hit')}><span class="rn"><Lock size={13} /></span><span>Everything else is blocked</span></li>
       </ol>
       <Button size="sm" icon={Plus} onClick={() => change((l) => l.push({ id: `mine-${++rid}`, action: 'allow', app: world === 'one' ? 'web' : 'db', from: wall.zones[0], to: wall.zones.length > 2 ? 'Internet' : wall.zones[1] }))}>Add a rule</Button>
+      <Real wall={wall} cfg={cfg} />
     </div>
+  );
+}
+
+// The same rules the way the admin level, and a real firewall, writes them.
+function Real({ wall, cfg }) {
+  const nat = cfg.nat[wall.id] || [];
+  const row = (k, v) => <div key={k}><dt>{k}</dt><dd>{v.join(', ')}</dd></div>;
+  return (
+    <details class="real">
+      <summary>How a real firewall writes this</summary>
+      <ol>
+        {cfg.security[wall.id].map((r, i) => (
+          <li key={r.id}><b>Security rule {i + 1}</b><dl>{[['Source zone', r.from], ['Destination zone', r.to], ['Destination address', r.dst], ['Application', r.app], ['Service', r.service], ['Action', [r.action]]].map(([k, v]) => row(k, v))}</dl></li>
+        ))}
+        <li><b>interzone-default</b><dl>{row('Action', ['deny'])}</dl></li>
+        {nat.map((r) => (
+          <li key={r.id}><b>NAT rule</b><dl>{[['Source zone', r.from], ['Destination zone', [r.to]], ['Destination address', r.dst], r.dType === 'static' ? ['Destination translation', [r.dAddr]] : ['Source translation', ['dynamic IP and port, public address']]].map(([k, v]) => row(k, v))}</dl></li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -259,7 +355,7 @@ function Rules({ wall, world, list, cur, change, title }) {
 
 const ASKS = [[DoorOpen, 'From which zone?'], [Signpost, 'To which zone?'], [ListChecks, 'Does a rule fit?'], [Stamp, 'New address?']];
 
-function Map({ world, cur, trip, nat, showNat }) {
+function Map({ world, cur, trip, nat, showNat, pick }) {
   const W = WORLDS[world];
   const box = useRef();
   const [pos, setPos] = useState(null);
@@ -291,9 +387,15 @@ function Map({ world, cur, trip, nat, showNat }) {
   const ZoneBox = ({ z }) => (
     <div class={cx(`m-zone c-${W.zones[z]}`, z === 'Link' && 'link')} data-k={`z:${z}`} style={{ gridArea: z.replace(/ /g, '') }}>
       <span class="m-zn">{z === 'Link' ? 'Link' : z}</span>
-      {W.hosts.filter((h) => h.zone === z).map((h) => (
-        <span key={h.id} data-k={`h:${h.id}`} class={cx('m-host', trip && (h === src || h === target) && 'in')}><HostIcon host={{ kind: h.kind === 'internet' ? 'server' : h.kind }} size={15} /><span>{h.name}<small class="mono">{h.ip}</small></span></span>
-      ))}
+      {W.hosts.filter((h) => h.zone === z).map((h) => {
+        const El = pick ? 'button' : 'span';
+        const role = pick && !trip && (pick.from === h.id ? 'who' : pick.to === h.id && pick.side === 'from' ? 'whom' : '');
+        return (
+          <El key={h.id} type={pick ? 'button' : undefined} onClick={pick ? () => pick.on(h.id) : undefined} data-k={`h:${h.id}`} class={cx('m-host', ((trip && (h === src || h === target)) || role) && 'in', pick && 'can')}>
+            <HostIcon host={{ kind: h.kind === 'internet' ? 'server' : h.kind }} size={15} /><span>{h.name}<small class="mono">{h.ip}</small></span>
+          </El>
+        );
+      })}
     </div>
   );
   const Wall = ({ w, n }) => (
