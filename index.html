@@ -1,15 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Palo Alto Firewall Simulator</title>
+    <title>Palo Rules, a firewall you can break</title>
+    <meta name="description" content="Learn firewall rules, NAT and routing on a simulated firewall with three virtual systems. Beginner and network admin levels, with tickets." />
+    <meta name="theme-color" content="#0a0a0a" />
     <link rel="icon" type="image/svg+xml" href="/palo-rules-game/favicon.svg" />
-    <link rel="icon" href="/palo-rules-game/favicon.svg" />
-    <script type="module" crossorigin src="/palo-rules-game/assets/index-DedF-a1j.js"></script>
-    <link rel="stylesheet" crossorigin href="/palo-rules-game/assets/index-Qwlqxrhr.css">
+    <script>
+      try { document.documentElement.dataset.theme = location.hash.startsWith('#/admin') ? localStorage.getItem('palo.theme.admin') || 'light' : localStorage.getItem('palo.theme') || 'dark' } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/palo-rules-game/assets/main-A_g19esx.js"></script>
+    <link rel="modulepreload" crossorigin href="/palo-rules-game/assets/x-w-Ink1xm.js">
+    <link rel="stylesheet" crossorigin href="/palo-rules-game/assets/main-DNigS_Nn.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"></div>
   </body>
 </html>
